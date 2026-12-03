@@ -22,6 +22,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { useUserStore } from '@/hooks/useUserStore';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 type Props = {
@@ -37,6 +38,8 @@ const BULK_DOWNLOAD_LIMIT = 10;
 // Hard upper safety cap on bulk downloads to avoid very large multi-download
 // operations that could strain browser, network, or backend resources.
 const BULK_DOWNLOAD_MAX = 100;
+// Batches bigger than this (by the publisher's declared sizes) ask first.
+const LARGE_BATCH_BYTES = 500_000_000;
 
 export const EpisodesView = ({
   podcastName,
@@ -83,6 +86,12 @@ export const EpisodesView = ({
       return next;
     });
   }, []);
+  // Opening a podcast clears its "new episodes" badge in the library.
+  const hasUser = useUserStore((state) => Boolean(state.user));
+  useEffect(() => {
+    if (hasUser) void useUserStore.getState().markPodcastSeen(podcastId);
+  }, [hasUser, podcastId]);
+
   // Changing podcast starts a fresh selection.
   useEffect(() => setSelectedIds(new Set()), [podcastId]);
 
@@ -109,11 +118,26 @@ export const EpisodesView = ({
     [episodesToDisplay, selectedIds],
   );
 
-  const addToDownloads = (items: EpisodeListItem[]) => {
-    if (items.length === 0) return;
+  const addToDownloads = (items: EpisodeListItem[]): boolean => {
+    if (items.length === 0) return false;
+    const totalBytes = items.reduce(
+      (sum, { episode }) => sum + (episode.sizeBytes ?? 0),
+      0,
+    );
+    if (
+      totalBytes > LARGE_BATCH_BYTES &&
+      !window.confirm(
+        `These ${items.length} episodes add up to about ${Math.round(
+          totalBytes / 1_000_000,
+        )} MB. Download them anyway?`,
+      )
+    ) {
+      return false;
+    }
     const queue = useDownloadQueue.getState();
     queue.enqueue(items.map(toQueueInput));
     if (items.length > 1) queue.setExpanded(true);
+    return true;
   };
 
   const selectAllShown = () =>
@@ -345,8 +369,7 @@ export const EpisodesView = ({
         onClear={() => setSelectedIds(new Set())}
         onDownload={() => {
           acceptBulkTerms();
-          addToDownloads(selectedItems);
-          setSelectedIds(new Set());
+          if (addToDownloads(selectedItems)) setSelectedIds(new Set());
         }}
       />
     </div>

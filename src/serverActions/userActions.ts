@@ -48,16 +48,40 @@ export const toggleFavouritePodcast = async (
     { favourited, downloaded_episodes: [] },
   );
 
+// Recent downloads kept per podcast; older records drop off.
+export const HISTORY_LIMIT = 50;
+
 export const addDownloadedEpisode = async (
   user: PlainUserType,
   podcastId: string,
   episodeId: string,
+  title?: string,
+  at: Date = new Date(),
+): Promise<PlainUserType> => {
+  const record = { episode_id: episodeId, title, downloaded_at: at };
+  return updatePodcastState(
+    user.email,
+    podcastId,
+    {
+      $addToSet: { 'info.$.downloaded_episodes': episodeId },
+      $push: {
+        'info.$.history': { $each: [record], $slice: -HISTORY_LIMIT },
+      },
+    },
+    { downloaded_episodes: [episodeId], history: [record] },
+  );
+};
+
+export const markPodcastSeen = async (
+  user: PlainUserType,
+  podcastId: string,
+  at: Date = new Date(),
 ): Promise<PlainUserType> =>
   updatePodcastState(
     user.email,
     podcastId,
-    { $addToSet: { 'info.$.downloaded_episodes': episodeId } },
-    { downloaded_episodes: [episodeId] },
+    { $set: { 'info.$.last_seen_at': at } },
+    { downloaded_episodes: [], last_seen_at: at },
   );
 
 export const findOrCreateUser = async (

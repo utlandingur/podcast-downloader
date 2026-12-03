@@ -146,9 +146,9 @@ describe('download queue runner', () => {
     );
     expect(maxInFlight).toBe(1);
     expect(mockMarkDownloaded.mock.calls).toEqual([
-      ['p1', '1'],
-      ['p1', '2'],
-      ['p1', '3'],
+      ['p1', '1', 'Episode 1'],
+      ['p1', '2', 'Episode 2'],
+      ['p1', '3', 'Episode 3'],
     ]);
   });
 

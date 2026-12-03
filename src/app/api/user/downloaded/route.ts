@@ -9,6 +9,8 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const podcastId = body?.podcastId;
   const episodeId = body?.episodeId;
+  const title =
+    typeof body?.title === 'string' ? body.title.slice(0, 300) : undefined;
 
   if (!podcastId || !episodeId) {
     return NextResponse.json(
@@ -23,7 +25,12 @@ export async function POST(req: NextRequest) {
 
   try {
     const user = await findOrCreateUser(email);
-    const updated = await addDownloadedEpisode(user, podcastId, episodeId);
+    const updated = await addDownloadedEpisode(
+      user,
+      podcastId,
+      episodeId,
+      title,
+    );
     return NextResponse.json({ user: updated });
   } catch (error) {
     console.error('Error updating downloaded episodes', error);

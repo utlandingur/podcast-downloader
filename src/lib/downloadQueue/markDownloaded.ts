@@ -22,11 +22,12 @@ export const readLocalDownloads = (podcastId: string): string[] => {
 export const markEpisodeDownloaded = async (
   podcastId: string,
   episodeId: string,
+  title?: string,
 ) => {
   const { user, addDownloadedEpisode } = useUserStore.getState();
   if (user) {
     try {
-      await addDownloadedEpisode(podcastId, episodeId);
+      await addDownloadedEpisode(podcastId, episodeId, title);
       return;
     } catch (error) {
       console.error('Failed to save downloaded episode', error);
