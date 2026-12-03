@@ -10,12 +10,22 @@ import {
 import { abortActive, startDownloadQueue } from '../src/lib/downloadQueue/runner';
 import { downloadEpisodeFile } from '../src/lib/downloadEpisodeFile';
 import { markEpisodeDownloaded } from '../src/lib/downloadQueue/markDownloaded';
+import {
+  hasReadyFile,
+  saveReadyFile,
+  shouldHoldForShare,
+} from '../src/lib/downloadQueue/readyFiles';
+import { useSaveFolder } from '../src/lib/downloadQueue/folder';
 
 jest.mock('../src/lib/downloadEpisodeFile', () => ({
   downloadEpisodeFile: jest.fn(),
 }));
 jest.mock('../src/lib/downloadQueue/markDownloaded', () => ({
   markEpisodeDownloaded: jest.fn(),
+}));
+jest.mock('../src/lib/downloadQueue/readyFiles', () => ({
+  ...jest.requireActual('../src/lib/downloadQueue/readyFiles'),
+  shouldHoldForShare: jest.fn(() => false),
 }));
 
 const mockDownload = downloadEpisodeFile as jest.Mock;
@@ -100,6 +110,7 @@ describe('download queue store', () => {
           items: [
             { ...input('1'), key: 'p1:1', status: 'downloading', progress: 0.4, addedAt: 1 },
             { ...input('2'), key: 'p1:2', status: 'done', progress: 1, addedAt: 1 },
+            { ...input('3'), key: 'p1:3', status: 'ready', progress: 1, addedAt: 1, finishedAt: 2 },
           ],
           batchId: 3,
           thanksDismissedForBatch: null,
@@ -109,7 +120,8 @@ describe('download queue store', () => {
     );
     return Promise.resolve(useDownloadQueue.persist.rehydrate()).then(() => {
       const state = useDownloadQueue.getState();
-      expect(state.items.map((i) => i.status)).toEqual(['queued', 'done']);
+      expect(state.items.map((i) => i.status)).toEqual(['queued', 'done', 'queued']);
+      expect(state.items[2].finishedAt).toBeUndefined();
       expect(state.items[0].progress).toBeNull();
       expect(state.paused).toBe(true);
       expect(state.batchId).toBe(3);
@@ -191,5 +203,68 @@ describe('download queue runner', () => {
     useDownloadQueue.getState().resume();
     await waitFor(() => useDownloadQueue.getState().items[0].status === 'done');
     abortActive();
+  });
+
+  test('iPhone: fetched files wait as "ready" until Save opens the share sheet', async () => {
+    (shouldHoldForShare as jest.Mock).mockReturnValue(true);
+    mockDownload.mockImplementation(async ({ onFileReady }) => {
+      onFileReady(new File(['x'], 'a.mp3'));
+      return DownloadState.Downloaded;
+    });
+    const share = jest.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { share, canShare: () => true });
+
+    useDownloadQueue.getState().enqueue([input('1')]);
+    await waitFor(() => useDownloadQueue.getState().items[0]?.status === 'ready');
+    expect(hasReadyFile('p1:1')).toBe(true);
+    expect(mockMarkDownloaded).not.toHaveBeenCalled();
+    expect(summariseQueue(useDownloadQueue.getState().items)).toMatchObject({
+      ready: 1,
+      active: false,
+      percent: 100,
+    });
+
+    await saveReadyFile(useDownloadQueue.getState().items[0]);
+    expect(share).toHaveBeenCalledWith(
+      expect.objectContaining({ files: [expect.any(File)] }),
+    );
+    expect(useDownloadQueue.getState().items[0].status).toBe('done');
+    expect(hasReadyFile('p1:1')).toBe(false);
+    expect(mockMarkDownloaded).toHaveBeenCalledWith('p1', '1', 'Episode 1');
+    (shouldHoldForShare as jest.Mock).mockReturnValue(false);
+  });
+
+  test('closing the share sheet keeps the file ready', async () => {
+    (shouldHoldForShare as jest.Mock).mockReturnValue(true);
+    mockDownload.mockImplementation(async ({ onFileReady }) => {
+      onFileReady(new File(['x'], 'b.mp3'));
+      return DownloadState.Downloaded;
+    });
+    const abort = Object.assign(new Error('cancelled'), { name: 'AbortError' });
+    Object.assign(navigator, {
+      share: jest.fn().mockRejectedValue(abort),
+      canShare: () => true,
+    });
+    useDownloadQueue.getState().enqueue([input('2')]);
+    await waitFor(() => useDownloadQueue.getState().items[0]?.status === 'ready');
+    await saveReadyFile(useDownloadQueue.getState().items[0]);
+    expect(useDownloadQueue.getState().items[0].status).toBe('ready');
+    expect(hasReadyFile('p1:2')).toBe(true);
+
+    useDownloadQueue.getState().remove('p1:2');
+    expect(hasReadyFile('p1:2')).toBe(false);
+    (shouldHoldForShare as jest.Mock).mockReturnValue(false);
+  });
+
+  test('a chosen folder is passed to every download', async () => {
+    const folder = { name: 'Pods' } as FileSystemDirectoryHandle;
+    useSaveFolder.getState().setFolder(folder);
+    mockDownload.mockResolvedValue(DownloadState.Downloaded);
+    useDownloadQueue.getState().enqueue([input('1'), input('2')]);
+    await waitFor(() =>
+      useDownloadQueue.getState().items.every((i) => i.status === 'done'),
+    );
+    expect(mockDownload.mock.calls.map(([o]) => o.folder)).toEqual([folder, folder]);
+    useSaveFolder.getState().setFolder(null);
   });
 });

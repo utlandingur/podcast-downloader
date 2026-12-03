@@ -1,7 +1,7 @@
 export type ParsedPodcastLink =
   | { kind: 'apple'; itunesId: string }
   | { kind: 'rss'; url: string }
-  | { kind: 'spotify' }
+  | { kind: 'spotify'; showId?: string }
   | { kind: 'other-url' };
 
 const MAX_URL_LENGTH = 2048;
@@ -52,7 +52,9 @@ export const parseLink = (input: string): ParsedPodcastLink | null => {
   }
 
   if (hostMatches(hostname, SPOTIFY_HOSTS)) {
-    return { kind: 'spotify' };
+    // open.spotify.com/show/<id>, also /intl-xx/show/<id> and /embed/show/<id>
+    const showId = url.pathname.match(/\/show\/([A-Za-z0-9]{22})(?:\/|$)/)?.[1];
+    return showId ? { kind: 'spotify', showId } : { kind: 'spotify' };
   }
 
   return { kind: 'rss', url: url.toString() };
@@ -65,8 +67,16 @@ export const describeLink = (link: ParsedPodcastLink): string => {
     case 'rss':
       return 'Link recognised, looking for the podcast feed';
     case 'spotify':
-      return "Spotify links can't be opened directly yet. Search for the show's name instead. Spotify-only shows can't be downloaded.";
+      return link.showId
+        ? 'Spotify show link recognised, looking for its public feed. Spotify-only shows can\'t be downloaded.'
+        : "Only Spotify show links can be looked up. For an episode, search for the show's name. Spotify-only shows can't be downloaded.";
     default:
       return "That link isn't a podcast we can open. Try the show's name.";
   }
 };
+
+/** Links we can turn into a podcast on the server. */
+export const isResolvableLink = (link: ParsedPodcastLink): boolean =>
+  link.kind === 'apple' ||
+  link.kind === 'rss' ||
+  (link.kind === 'spotify' && Boolean(link.showId));
