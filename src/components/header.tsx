@@ -1,85 +1,83 @@
 'use client';
-import { cn } from '@/lib/utils';
 import Link from 'next/link';
-import { LoginOutDialog } from './LoginOutDialog';
-import { Coffee, Podcast, User } from 'lucide-react';
-import { Button } from './ui/button';
-import { SessionContextValue, useSession } from '@/lib/authClient';
+import { Coffee, LogOut } from 'lucide-react';
+import { signOut, useSession } from '@/lib/authClient';
 import { BUY_ME_A_COFFEE_URL } from '@/lib/supporters';
+import { LoginPortal } from './loginPortal';
+import { LogoLink } from './logoMark';
 
-const Spacer = () => <div className="font-thin text-muted-foreground">|</div>;
+const navLink =
+  'inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[15px] text-ink-muted no-underline hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand';
 
 export const Header = () => {
   const { data: session, status } = useSession();
+  const user = session?.user;
+  const initial = (user?.name ?? user?.email ?? '?').trim().charAt(0).toUpperCase();
 
   return (
-    <div
-      className={cn(
-        'p-3 flex w-full font-semibold justify-between items-center border-b-2 border-b-text-foreground h-16',
-      )}
-    >
-      <Link
-        href={'/'}
-        className="flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1.5 text-foreground shadow-sm"
+    <header className="border-b border-line bg-surface">
+      <nav
+        aria-label="Main"
+        className="mx-auto flex max-w-page flex-wrap items-center justify-between gap-4 px-6 py-3.5"
       >
-        <Podcast className="h-4 w-4 text-primary" />
-        <span className="text-sm font-semibold tracking-tight sm:text-base">
-          PodcastToMP3
-        </span>
-      </Link>
-      <div className="flex gap-2 items-center">
-        <ButtonsToRender status={status} loggedIn={!!session?.user} />
-      </div>
-    </div>
+        <LogoLink />
+        <div className="flex flex-wrap items-center gap-1">
+          <Link href="/how-it-works" className={`${navLink} hidden sm:inline-flex`}>
+            Guides
+          </Link>
+          <Link href="/download" className={`${navLink} hidden sm:inline-flex`}>
+            Desktop app
+          </Link>
+          <a
+            href={BUY_ME_A_COFFEE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={navLink}
+          >
+            <Coffee aria-hidden="true" className="h-[18px] w-[18px] fill-coffee text-ink" />
+            Support
+          </a>
+          {status === 'loading' ? (
+            <span className="ml-2 h-9 w-9" aria-hidden="true" />
+          ) : user ? (
+            <>
+              <Link
+                href="/profile"
+                className={`${navLink} hidden sm:inline-flex`}
+              >
+                Library
+              </Link>
+              <Link
+                href="/profile"
+                aria-label="Your library (signed in)"
+                title="Signed in · synced across devices"
+                className="ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-inverse text-sm font-semibold text-on-inverse no-underline"
+              >
+                {initial}
+              </Link>
+              <button
+                type="button"
+                onClick={() => signOut()}
+                aria-label="Sign out"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:text-ink"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </>
+          ) : (
+            <LoginPortal
+              trigger={
+                <button
+                  type="button"
+                  className="ml-2 inline-flex min-h-11 items-center rounded-full bg-inverse px-[18px] text-[15px] font-medium text-on-inverse"
+                >
+                  Sign in
+                </button>
+              }
+            />
+          )}
+        </div>
+      </nav>
+    </header>
   );
-};
-
-const SupportLink = () => (
-  <Link href={BUY_ME_A_COFFEE_URL} target="_blank" rel="noreferrer">
-    <Button variant="ghost" className="rounded-full px-3">
-      <Coffee className="fill-yellow-300" />
-      <span>Support</span>
-    </Button>
-  </Link>
-);
-
-const ButtonsToRender = ({ status, loggedIn }: { status: SessionContextValue["status"]; loggedIn:boolean }) => {
-  if (status === "loading") {
-    return null; // or a loading spinner
-  }
-
-  if (loggedIn) {
-    return (
-       <>
-            <Link href={'/download'} className="hidden sm:block">
-              <Button variant="outline" className="rounded-full px-3">
-                <span>Download App</span>
-              </Button>
-            </Link>
-            <Spacer />
-            <SupportLink />
-            <Spacer />
-            <Link href={'/profile'} aria-label="Your library">
-              <Button variant="ghost" className="rounded-full" size="icon">
-                <User />
-              </Button>
-            </Link>
-            <Spacer />
-            <LoginOutDialog mode="logout" />
-      </>);
-  } else {
-    return (
-      <>
-        <Link href={'/download'} className="hidden sm:block">
-          <Button variant="outline" className="rounded-full px-3">
-            <span>Download App</span>
-          </Button>
-        </Link>
-        <Spacer />
-        <SupportLink />
-        <Spacer />
-        <LoginOutDialog mode="login" />
-      </>
-    );
-  }
 };

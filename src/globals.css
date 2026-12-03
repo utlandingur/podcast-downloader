@@ -2,8 +2,98 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * PodcastToMp3 design system tokens (from the design-system artifact).
+ * Use them through Tailwind: bg-surface, text-ink-muted, bg-brand, border-line…
+ * Dark values follow the site's .dark class.
+ */
+@layer base {
+  :root {
+    --ds-surface: #ffffff;
+    --ds-surface-subtle: #f8fafc;
+    --ds-surface-muted: #f1f5f9;
+    --ds-border: #e2e8f0;
+    --ds-border-strong: #cbd5e1;
+    --ds-ink: #0f172a;
+    --ds-ink-muted: #475569;
+    --ds-ink-subtle: #64748b;
+    --ds-ink-on-dark-muted: #cbd5e1;
+    --ds-brand: #2563eb;
+    --ds-brand-strong: #1d4ed8;
+    --ds-brand-tint: #eff6ff;
+    --ds-brand-tint-border: #bfdbfe;
+    --ds-brand-soft: #dbeafe;
+    --ds-success: #166534;
+    --ds-success-solid: #16a34a;
+    --ds-success-tint: #dcfce7;
+    --ds-success-surface: #f0fdf4;
+    --ds-success-border: #bbf7d0;
+    --ds-danger: #b91c1c;
+    --ds-danger-solid: #dc2626;
+    --ds-danger-tint: #fef2f2;
+    --ds-coffee: #ffdd00;
+    --ds-coffee-surface: #fffbeb;
+    --ds-coffee-border: #fde68a;
+    --ds-coffee-ink: #92400e;
+    --ds-inverse-surface: #0f172a;
+    --ds-on-inverse: #ffffff;
+    --ds-on-brand: #ffffff;
+    --ds-on-coffee: #0f172a;
+    --ds-scrim: rgba(2,6,23,0.88);
+    --ds-scrim-mid: rgba(2,6,23,0.55);
+    --ds-on-artwork: #ffffff;
+    --ds-shadow-lift: 0 8px 24px -12px rgba(15, 23, 42, 0.25);
+    --ds-shadow-float: 0 16px 40px -16px rgba(15, 23, 42, 0.6);
+  }
+  .dark {
+    --ds-surface: #020817;
+    --ds-surface-subtle: #0b1222;
+    --ds-surface-muted: #1e293b;
+    --ds-border: #1e293b;
+    --ds-border-strong: #334155;
+    --ds-ink: #f8fafc;
+    --ds-ink-muted: #94a3b8;
+    --ds-ink-subtle: #8391a7;
+    --ds-ink-on-dark-muted: #cbd5e1;
+    --ds-brand: #3b82f6;
+    --ds-brand-strong: #93c5fd;
+    --ds-brand-tint: #172554;
+    --ds-brand-tint-border: #1e3a8a;
+    --ds-brand-soft: #1e3a8a;
+    --ds-success: #4ade80;
+    --ds-success-solid: #22c55e;
+    --ds-success-tint: #14532d;
+    --ds-success-surface: #052e16;
+    --ds-success-border: #166534;
+    --ds-danger: #f87171;
+    --ds-danger-solid: #ef4444;
+    --ds-danger-tint: #450a0a;
+    --ds-coffee: #ffdd00;
+    --ds-coffee-surface: #1c1917;
+    --ds-coffee-border: #44403c;
+    --ds-coffee-ink: #fcd34d;
+    --ds-inverse-surface: #1e293b;
+    --ds-on-inverse: #f8fafc;
+    --ds-on-brand: #0f172a;
+    --ds-on-coffee: #0f172a;
+    --ds-scrim: rgba(2,6,23,0.88);
+    --ds-scrim-mid: rgba(2,6,23,0.55);
+    --ds-on-artwork: #ffffff;
+  }
+}
+
 body {
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Inter, system-ui, sans-serif;
+}
+
+/* Text on podcast artwork always sits on this scrim (bottom 45%). */
+.ds-scrim {
+  background: linear-gradient(
+    to top,
+    var(--ds-scrim) 0%,
+    var(--ds-scrim-mid) 45%,
+    transparent 75%
+  );
 }
 
 @layer base {
@@ -70,13 +160,7 @@ body {
   body {
     @apply bg-background text-foreground;
   }
-  h1 {
-    @apply text-4xl font-bold;
-  }
-  h2 {
-    @apply text-3xl font-bold;
-  }
-  h3 {
-    @apply text-2xl font-medium;
+  body {
+    @apply bg-surface text-ink;
   }
 }
