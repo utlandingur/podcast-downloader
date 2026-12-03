@@ -7,7 +7,7 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright 1.58 has no browsers for 26.04 yet
     timeout-minutes: 30
     env:
       PLAYWRIGHT_BROWSERS_PATH: ~/.cache/ms-playwright
