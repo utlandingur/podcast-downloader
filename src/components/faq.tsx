@@ -30,12 +30,12 @@ export const faqItems = [
   {
     question: 'Do I need to install any software?',
     answer:
-      'No software installation is required. Everything is web-based, so you can download podcasts directly from your browser.',
+      'No. Everything works in your browser. There is also an optional desktop app that makes big bulk downloads faster and more reliable.',
   },
   {
     question: 'Can I download Spotify podcasts?',
     answer:
-      'Yes. If the podcast is publicly available, you can find it here and download episodes as MP3 files.',
+      'Yes, if the show is also published outside Spotify, which most are. Search for it by name and download episodes as MP3 files. Spotify-only shows (Spotify Originals and exclusives) have no public feed, so they can\'t be downloaded.',
   },
   {
     question: 'Can I download Apple Podcasts to MP3?',
@@ -49,7 +49,7 @@ export const faqItems = [
   {
     question: 'What formats do you support?',
     answer:
-      'We support MP3 format, compatible with most devices and media players.',
+      "You get the publisher's original file with no re-encoding, so there's no loss in quality. That's almost always MP3, which plays on nearly every device and media player.",
   },
   {
     question: 'Do you host podcast files on your servers?',

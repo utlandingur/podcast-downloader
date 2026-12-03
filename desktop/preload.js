@@ -3,6 +3,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('electronAPI', {
   isElectron: true,
   downloadEpisode: (payload) => ipcRenderer.invoke('download-episode', payload),
+  cancelDownload: (downloadId) =>
+    ipcRenderer.invoke('cancel-download', downloadId),
   openAuthWindow: (payload) => ipcRenderer.invoke('open-auth-window', payload),
   authSignIn: () => ipcRenderer.invoke('auth-sign-in'),
   authGetSession: () => ipcRenderer.invoke('auth-get-session'),

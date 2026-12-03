@@ -1,6 +1,7 @@
 'use client';
 import { DownloadState } from '@/components/downloadPodcastButton';
 import { PodcastEpisodeV2 } from '@/types/podcasts';
+import { matchesEpisodeSearch } from '@/lib/episodeSearch';
 import { useState, useMemo, useEffect } from 'react';
 import { useUserStore } from '@/hooks/useUserStore';
 import { getUserPodcastInfo } from '@/lib/getUserPodcastInfo';
@@ -56,8 +57,7 @@ export const useEpisodesView = (podcastId: string) => {
     ]);
     const filtered = (episodeData || []).filter((episode) => {
       if (searchTerm) {
-        const searchRegex = new RegExp(searchTerm, 'i');
-        if (!searchRegex.test(episode.title)) {
+        if (!matchesEpisodeSearch(episode, searchTerm)) {
           return false;
         }
       }

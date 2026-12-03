@@ -1,52 +1,64 @@
 'use server';
 import { connectToDatabase } from '@/lib/db';
-import { PodcastStateType } from '@/models/podcastState';
 import { UserDocument, User, type PlainUserType } from '@/models/user';
 import { Document } from 'mongoose';
+
+/**
+ * Updates one podcast's state with an atomic operator, creating the podcast
+ * entry if it doesn't exist yet. Atomic updates mean two downloads finishing at
+ * the same time can't overwrite each other (the old hydrate + save did).
+ */
+const updatePodcastState = async (
+  email: string,
+  podcastId: string,
+  existingUpdate: Record<string, unknown>,
+  newEntry: Record<string, unknown>,
+): Promise<PlainUserType> => {
+  await connectToDatabase();
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const existing = await User.updateOne(
+      { email, 'info.podcast_id': podcastId },
+      existingUpdate,
+    );
+    if (existing.matchedCount > 0) break;
+
+    const created = await User.updateOne(
+      { email, 'info.podcast_id': { $ne: podcastId } },
+      { $push: { info: { podcast_id: podcastId, ...newEntry } } },
+    );
+    if (created.matchedCount > 0) break;
+    // Another request created the entry between our two updates: retry once.
+  }
+
+  const userDoc: UserDocument | null = await User.findOne({ email });
+  if (!userDoc) throw new Error('User not found');
+  return toPlainObject(userDoc);
+};
 
 export const toggleFavouritePodcast = async (
   user: PlainUserType,
   podcastId: string,
   favourited: boolean,
-): Promise<PlainUserType> => {
-  await connectToDatabase();
-  const userDoc: UserDocument = await User.hydrate(user);
-  const podcastState = userDoc.info.find(
-    (podcast: PodcastStateType) => podcast.podcast_id === podcastId,
+): Promise<PlainUserType> =>
+  updatePodcastState(
+    user.email,
+    podcastId,
+    { $set: { 'info.$.favourited': favourited } },
+    { favourited, downloaded_episodes: [] },
   );
-  if (podcastState) {
-    podcastState.favourited = favourited;
-  } else {
-    userDoc.info.push({ podcast_id: podcastId, favourited });
-  }
-
-  await userDoc.save();
-  return toPlainObject(userDoc);
-};
 
 export const addDownloadedEpisode = async (
   user: PlainUserType,
   podcastId: string,
   episodeId: string,
-): Promise<PlainUserType> => {
-  await connectToDatabase();
-  const userDoc: UserDocument = User.hydrate(user);
-  const podcastState = userDoc.info.find(
-    (podcast: PodcastStateType) => podcast.podcast_id === podcastId,
+): Promise<PlainUserType> =>
+  updatePodcastState(
+    user.email,
+    podcastId,
+    { $addToSet: { 'info.$.downloaded_episodes': episodeId } },
+    { downloaded_episodes: [episodeId] },
   );
-
-  if (!podcastState) {
-    const newPodcastState = userDoc.info.create({
-      podcast_id: podcastId,
-      downloaded_episodes: [episodeId],
-    });
-    userDoc.info.push(newPodcastState);
-  } else if (!podcastState.downloaded_episodes.includes(episodeId)) {
-    podcastState.downloaded_episodes.push(episodeId);
-  }
-  await userDoc.save();
-  return toPlainObject(userDoc);
-};
 
 export const findOrCreateUser = async (
   email: string,

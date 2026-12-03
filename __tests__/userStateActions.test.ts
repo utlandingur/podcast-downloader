@@ -70,4 +70,32 @@ describe("User Functions", () => {
     const user2 = await findOrCreateUser("user3");
     expect(user2).toEqual(user); // Should return the same user state as before
   });
+
+  test("addDownloadedEpisode keeps every episode when downloads finish at once", async () => {
+    const localUser = await findOrCreateUser("user4");
+    const podcastId = "podcast4";
+    const episodeIds = ["e1", "e2", "e3", "e4", "e5"];
+
+    await Promise.all(
+      episodeIds.map((episodeId) =>
+        addDownloadedEpisode(localUser, podcastId, episodeId)
+      )
+    );
+
+    const updatedUser = await User.findOne({ email: "user4" });
+    const states = updatedUser.info.filter(
+      (podcast: any) => podcast.podcast_id === podcastId
+    );
+    expect(states).toHaveLength(1);
+    expect([...states[0].downloaded_episodes].sort()).toEqual(episodeIds);
+  });
+
+  test("favourite and download on the same podcast share one entry", async () => {
+    const localUser = await findOrCreateUser("user5");
+    await addDownloadedEpisode(localUser, "podcast5", "e1");
+    const result = await toggleFavouritePodcast(localUser, "podcast5", true);
+    expect(result.info).toHaveLength(1);
+    expect(result.info[0].favourited).toBe(true);
+    expect(result.info[0].downloaded_episodes).toEqual(["e1"]);
+  });
 });

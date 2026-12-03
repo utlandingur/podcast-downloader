@@ -21,7 +21,7 @@ jest.mock('../src/lib/getUserPodcastInfo', () => ({
 }));
 
 const mockUsePodcastEpisodesV2 = usePodcastEpisodesV2 as jest.Mock;
-const mockUseUserStore = useUserStore as jest.Mock;
+const mockUseUserStore = useUserStore as unknown as jest.Mock;
 const mockGetUserPodcastInfo = getUserPodcastInfo as jest.Mock;
 
 const episodes = [

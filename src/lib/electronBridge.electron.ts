@@ -1,6 +1,7 @@
 type DownloadPayload = {
   url: string;
   filename: string;
+  downloadId?: string;
 };
 
 export const isElectron = () =>
@@ -17,6 +18,11 @@ export const openElectronAuthWindow = async (url: string) => {
 export const downloadEpisodeViaElectron = async (payload: DownloadPayload) => {
   if (!isElectron() || !window.electronAPI?.downloadEpisode) return null;
   return window.electronAPI.downloadEpisode(payload);
+};
+
+export const cancelElectronDownload = async (downloadId: string) => {
+  if (!isElectron() || !window.electronAPI?.cancelDownload) return null;
+  return window.electronAPI.cancelDownload(downloadId);
 };
 
 export const remoteRequest = async (payload: {
