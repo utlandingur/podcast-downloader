@@ -5,8 +5,9 @@ import {
   toggleFavouritePodcast,
   addDownloadedEpisode,
   markPodcastSeen,
-  HISTORY_LIMIT,
 } from "@/serverActions/userActions";
+
+const HISTORY_LIMIT = 50; // mirrors userActions
 
 describe("User Functions", () => {
   beforeAll(async () => {

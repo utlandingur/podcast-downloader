@@ -49,7 +49,7 @@ export const toggleFavouritePodcast = async (
   );
 
 // Recent downloads kept per podcast; older records drop off.
-export const HISTORY_LIMIT = 50;
+const HISTORY_LIMIT = 50;
 
 export const addDownloadedEpisode = async (
   user: PlainUserType,
