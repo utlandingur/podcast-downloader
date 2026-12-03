@@ -48,7 +48,7 @@ test('search → podcast page → download success and failure states', async ({
   await downloadFailButton.click();
   const popup = await popupPromise;
   await popup.close();
-  await expect(downloadFailButton).toHaveText(/Downloaded in new tab/i);
+  await expect(downloadFailButton).toHaveText(/Open in new tab/i);
 
   const storedAfter = await page.evaluate(() =>
     window.localStorage.getItem('podcast-downloads:123'),

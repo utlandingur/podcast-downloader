@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 
-test('bulk download shows manual download alert on failures', async ({ page }) => {
+test('blocked episodes wait in Downloads with an Open button', async ({
+  page,
+}) => {
   await page.route('**/audio-success.mp3', async (route) => {
     await route.fulfill({
       status: 200,
@@ -17,20 +19,23 @@ test('bulk download shows manual download alert on failures', async ({ page }) =
     });
   });
 
-  await page.goto('/');
+  await page.goto('/podcasts/v2/123');
 
-  const searchInput = page.getByPlaceholder('Podcast title');
-  await searchInput.fill('planet');
-  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('button', { name: 'Bulk download' }).click();
+  await page.getByRole('button', { name: 'Add to Downloads' }).click();
 
-  await page.getByText('Planet Money').click();
-  await page.waitForURL('**/podcasts/v2/123');
+  const downloads = page.getByRole('region', { name: 'Downloads' });
+  await expect(
+    downloads.getByText('1 saved · 1 to open in a new tab'),
+  ).toBeVisible({ timeout: 15_000 });
 
-  const bulkButton = page.getByRole('button', { name: 'Bulk download' });
-  await bulkButton.click();
-  await page.getByRole('button', { name: 'Start download' }).click();
-
-  const alertTitle = page.getByText('Manual downloads needed');
-  await expect(alertTitle).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('button', { name: 'Open list' })).toBeVisible();
+  const popupPromise = page.waitForEvent('popup');
+  await downloads.getByRole('button', { name: 'Open', exact: true }).click();
+  const popup = await popupPromise;
+  expect(popup.url()).toContain('/open-audio');
+  await popup.close();
+  await expect(
+    downloads.getByRole('button', { name: 'Open again' }),
+  ).toBeVisible();
+  await expect(page.getByTestId('download-2')).toHaveText(/Open in new tab/i);
 });

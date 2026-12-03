@@ -1,0 +1,132 @@
+'use client';
+import { DownloadState } from '@/components/downloadPodcastButton';
+import { downloadEpisodeFile } from '@/lib/downloadEpisodeFile';
+import { getOpenAudioUrl } from '@/lib/openAudio';
+import { markEpisodeDownloaded } from './markDownloaded';
+import { useDownloadQueue, type QueueItem } from './store';
+
+type Active = { key: string; controller: AbortController };
+
+let active: Active | null = null;
+let started = false;
+
+/** Opens a file in a new tab if the browser still allows a popup right now. */
+export const openInNewTab = (item: Pick<QueueItem, 'key' | 'url'>) => {
+  window.open(getOpenAudioUrl(item.url), '_blank', 'noopener,noreferrer');
+  useDownloadQueue.getState().markOpened(item.key);
+};
+
+const canOpenPopupNow = () =>
+  typeof navigator !== 'undefined' &&
+  // Chrome/Safari/Firefox: true for a few seconds after a click.
+  !!(navigator as Navigator & { userActivation?: { isActive: boolean } })
+    .userActivation?.isActive;
+
+const isOnlyItemInBatch = (item: QueueItem) =>
+  !useDownloadQueue
+    .getState()
+    .items.some(
+      (other) =>
+        other.key !== item.key &&
+        (other.status === 'queued' ||
+          other.status === 'downloading' ||
+          (other.finishedAt ?? 0) >= item.addedAt),
+    );
+
+const runItem = async (item: QueueItem) => {
+  const queue = useDownloadQueue.getState();
+  const controller = new AbortController();
+  active = { key: item.key, controller };
+  queue.start(item.key);
+
+  let result: DownloadState;
+  try {
+    result = await downloadEpisodeFile({
+      url: item.url,
+      filename: item.filename,
+      signal: controller.signal,
+      suppressFallbackOpen: true,
+      onProgress: (received, total) => {
+        if (active?.key !== item.key) return;
+        useDownloadQueue
+          .getState()
+          .setProgress(item.key, total ? Math.min(received / total, 1) : null);
+      },
+    });
+  } catch (error) {
+    active = null;
+    useDownloadQueue
+      .getState()
+      .finish(
+        item.key,
+        'failed',
+        error instanceof Error ? error.message : 'Download failed',
+      );
+    return;
+  }
+  active = null;
+
+  const state = useDownloadQueue.getState();
+  const stillListed = state.items.some((i) => i.key === item.key);
+  if (!stillListed) return; // removed while downloading
+
+  switch (result) {
+    case DownloadState.Downloaded:
+      state.finish(item.key, 'done');
+      void markEpisodeDownloaded(item.podcastId, item.episodeId);
+      return;
+    case DownloadState.downloadedInNewTab:
+    case DownloadState.DownloadOnDesktop:
+      state.finish(item.key, 'needsOpen');
+      // A single download straight after a click opens the tab itself, as it
+      // always has (the browser still allows it). In a batch the visitor taps
+      // Open instead, so tabs never pop up on their own mid-batch.
+      if (canOpenPopupNow() && isOnlyItemInBatch(item)) openInNewTab(item);
+      return;
+    default:
+      // Aborted: by Pause (put back in line) or by the page closing.
+      state.requeue(item.key);
+  }
+};
+
+const pump = async () => {
+  if (active) return;
+  const { items, paused } = useDownloadQueue.getState();
+  if (paused) return;
+  const next = items.find((item) => item.status === 'queued');
+  if (!next) return;
+  await runItem(next);
+  void pump();
+};
+
+/** Aborts the download in flight if it's for this key (or any key). */
+export const abortActive = (key?: string) => {
+  if (active && (!key || active.key === key)) active.controller.abort();
+};
+
+/**
+ * Starts the single, app-wide queue worker. Idempotent: the layout mounts it
+ * once and it keeps running across client-side navigation.
+ */
+export const startDownloadQueue = () => {
+  if (started || typeof window === 'undefined') return () => {};
+  started = true;
+
+  const unsubscribe = useDownloadQueue.subscribe((state, previous) => {
+    if (state.paused && !previous.paused) {
+      abortActive();
+      return;
+    }
+    if (active && !state.items.some((item) => item.key === active?.key)) {
+      abortActive(); // removed while downloading
+    }
+    void pump();
+  });
+  void pump();
+
+  return () => {
+    unsubscribe();
+    abortActive();
+    started = false;
+  };
+};

@@ -51,6 +51,7 @@ export const PodcastOverviewV2 = ({ podcast }: PodcastOverviewV2Props) => {
       <EpisodesView
         podcastName={podcast.title}
         podcastId={podcast.id.toString()}
+        podcastImage={podcast.image}
         isLoggedIn={!!session}
       />
       <div className="w-[98%] max-w-[720px] px-4">
