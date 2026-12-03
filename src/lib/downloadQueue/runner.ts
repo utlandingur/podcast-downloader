@@ -4,6 +4,8 @@ import { downloadEpisodeFile } from '@/lib/downloadEpisodeFile';
 import { getOpenAudioUrl } from '@/lib/openAudio';
 import { markEpisodeDownloaded } from './markDownloaded';
 import { useDownloadQueue, type QueueItem } from './store';
+import { dropReadyFile, holdReadyFile, shouldHoldForShare } from './readyFiles';
+import { useSaveFolder } from './folder';
 
 type Active = { key: string; controller: AbortController };
 
@@ -39,6 +41,7 @@ const runItem = async (item: QueueItem) => {
   active = { key: item.key, controller };
   queue.start(item.key);
 
+  let heldFile: File | null = null;
   let result: DownloadState;
   try {
     result = await downloadEpisodeFile({
@@ -46,6 +49,12 @@ const runItem = async (item: QueueItem) => {
       filename: item.filename,
       signal: controller.signal,
       suppressFallbackOpen: true,
+      folder: useSaveFolder.getState().folder,
+      onFileReady: shouldHoldForShare()
+        ? (file) => {
+            heldFile = file;
+          }
+        : undefined,
       onProgress: (received, total) => {
         if (active?.key !== item.key) return;
         useDownloadQueue
@@ -72,6 +81,11 @@ const runItem = async (item: QueueItem) => {
 
   switch (result) {
     case DownloadState.Downloaded:
+      if (heldFile) {
+        holdReadyFile(item.key, heldFile);
+        state.markReady(item.key);
+        return;
+      }
       state.finish(item.key, 'done');
       void markEpisodeDownloaded(item.podcastId, item.episodeId, item.title);
       return;
@@ -119,6 +133,15 @@ export const startDownloadQueue = () => {
     }
     if (active && !state.items.some((item) => item.key === active?.key)) {
       abortActive(); // removed while downloading
+    }
+    // Free the memory of fetched files that were removed before saving.
+    for (const item of previous.items) {
+      if (
+        item.status === 'ready' &&
+        !state.items.some((i) => i.key === item.key && i.status === 'ready')
+      ) {
+        dropReadyFile(item.key);
+      }
     }
     void pump();
   });

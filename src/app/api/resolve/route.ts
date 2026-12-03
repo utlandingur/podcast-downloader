@@ -17,6 +17,10 @@ export async function GET(req: NextRequest) {
       const mock = getE2EMockPodcast(link.itunesId);
       return NextResponse.json({ kind: 'apple', podcasts: mock ? [mock] : [] });
     }
+    if (link?.kind === 'spotify' && link.showId) {
+      const mock = getE2EMockPodcast('123');
+      return NextResponse.json({ kind: 'spotify', podcasts: mock ? [mock] : [] });
+    }
     return NextResponse.json({ kind: link?.kind ?? 'not-a-link', podcasts: [] });
   }
 

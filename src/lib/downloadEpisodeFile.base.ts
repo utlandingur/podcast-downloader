@@ -8,6 +8,13 @@ type DownloadEpisodeOptions = {
   filename: string;
   signal?: AbortSignal;
   suppressFallbackOpen?: boolean;
+  /**
+   * When set, the fetched file is handed over instead of being saved straight
+   * away (iPhone/iPad save it later from a tap, through the share sheet).
+   */
+  onFileReady?: (file: File) => void;
+  /** Chrome/Edge: stream the file into this folder instead of Downloads. */
+  folder?: FileSystemDirectoryHandle | null;
   /** Bytes received so far and the total size, when the server says it. */
   onProgress?: (received: number, total: number | null) => void;
 };

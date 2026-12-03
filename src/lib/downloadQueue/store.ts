@@ -9,6 +9,8 @@ export type QueueStatus =
   // The publisher's server blocked an in-browser download: the visitor has to
   // open the file in a new tab (a click is needed, so popups aren't blocked).
   | 'needsOpen'
+  // iPhone/iPad: fetched and waiting for a tap on Save (share sheet).
+  | 'ready'
   | 'failed';
 
 export type QueueInput = {
@@ -48,6 +50,7 @@ type QueueActions = {
   start: (key: string) => void;
   setProgress: (key: string, progress: number | null) => void;
   finish: (key: string, status: 'done' | 'needsOpen' | 'failed', error?: string) => void;
+  markReady: (key: string) => void;
   requeue: (key: string) => void;
   retry: (key: string) => void;
   markOpened: (key: string) => void;
@@ -170,6 +173,15 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
           ),
         })),
 
+      markReady: (key) =>
+        set((state) => ({
+          items: update(state.items, key, {
+            status: 'ready',
+            progress: 1,
+            finishedAt: Date.now(),
+          }),
+        })),
+
       // Back to waiting without counting as a retry (used when pausing).
       requeue: (key) =>
         set((state) => ({
@@ -217,13 +229,19 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
         batchId: state.batchId,
         thanksDismissedForBatch: state.thanksDismissedForBatch,
       }),
-      // A download in flight when the tab closed can't resume: its bytes are
-      // gone. Put it back in line and wait for the visitor to press Resume.
+      // A download in flight (or fetched but not yet saved) when the tab
+      // closed can't resume: its bytes are gone. Put it back in line and wait
+      // for the visitor to press Resume.
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<QueueState>;
         const items = (saved.items ?? []).map((item) =>
-          item.status === 'downloading'
-            ? { ...item, status: 'queued' as const, progress: null }
+          item.status === 'downloading' || item.status === 'ready'
+            ? {
+                ...item,
+                status: 'queued' as const,
+                progress: null,
+                finishedAt: undefined,
+              }
             : item,
         );
         return {
@@ -242,6 +260,8 @@ export type QueueSummary = {
   total: number;
   done: number;
   needsOpen: number;
+  /** Fetched on iPhone/iPad, waiting for the visitor to tap Save. */
+  ready: number;
   failed: number;
   queued: number;
   downloading: number;
@@ -254,6 +274,7 @@ export type QueueSummary = {
 export const summariseQueue = (items: QueueItem[]): QueueSummary => {
   let done = 0;
   let needsOpen = 0;
+  let ready = 0;
   let failed = 0;
   let queued = 0;
   let downloading = 0;
@@ -262,6 +283,9 @@ export const summariseQueue = (items: QueueItem[]): QueueSummary => {
   for (const item of items) {
     if (item.status === 'done') {
       done += 1;
+      progressSum += 1;
+    } else if (item.status === 'ready') {
+      ready += 1;
       progressSum += 1;
     } else if (item.status === 'needsOpen') needsOpen += 1;
     else if (item.status === 'failed') failed += 1;
@@ -272,11 +296,12 @@ export const summariseQueue = (items: QueueItem[]): QueueSummary => {
       current = current ?? item;
     }
   }
-  const countable = done + queued + downloading;
+  const countable = done + ready + queued + downloading;
   return {
     total: items.length,
     done,
     needsOpen,
+    ready,
     failed,
     queued,
     downloading,

@@ -6,7 +6,9 @@ import {
   Check,
   ChevronDown,
   Coffee,
+  Download,
   ExternalLink,
+  FolderOpen,
   Pause,
   Play,
   RotateCcw,
@@ -22,6 +24,12 @@ import {
   type QueueSummary,
 } from '@/lib/downloadQueue/store';
 import { openInNewTab, startDownloadQueue } from '@/lib/downloadQueue/runner';
+import { saveReadyFile } from '@/lib/downloadQueue/readyFiles';
+import {
+  chooseSaveFolder,
+  isFolderSaveSupported,
+  useSaveFolder,
+} from '@/lib/downloadQueue/folder';
 
 const ProgressRing = ({ percent, done }: { percent: number; done: boolean }) => {
   const radius = 14;
@@ -61,10 +69,11 @@ const ProgressRing = ({ percent, done }: { percent: number; done: boolean }) => 
 };
 
 export const describeQueue = (summary: QueueSummary, paused: boolean) => {
-  const countable = summary.done + summary.queued + summary.downloading;
+  const countable =
+    summary.done + summary.ready + summary.queued + summary.downloading;
   if (summary.active) {
     if (paused) return `Paused · ${summary.queued} waiting`;
-    const position = `Downloading ${Math.min(summary.done + 1, countable)} of ${countable}`;
+    const position = `Downloading ${Math.min(summary.done + summary.ready + 1, countable)} of ${countable}`;
     // Hide "0%" while the first file's size is still unknown.
     return summary.percent > 0 ? `${position} · ${summary.percent}%` : position;
   }
@@ -76,6 +85,7 @@ export const describeQueue = (summary: QueueSummary, paused: boolean) => {
         : `All ${summary.done} downloaded`,
     );
   }
+  if (summary.ready) parts.push(`${summary.ready} ready to save`);
   if (summary.needsOpen) parts.push(`${summary.needsOpen} to open in a new tab`);
   if (summary.failed) parts.push(`${summary.failed} failed`);
   return parts.join(' · ') || 'Downloads';
@@ -91,6 +101,8 @@ const statusText = (item: QueueItem) => {
         : `Downloading · ${Math.round(item.progress * 100)}%`;
     case 'done':
       return 'Downloaded';
+    case 'ready':
+      return 'Ready · tap Save';
     case 'needsOpen':
       return item.openedAt ? 'Opened in a new tab' : 'Opens in a new tab';
     case 'failed':
@@ -130,6 +142,16 @@ const QueueRow = ({ item }: { item: QueueItem }) => {
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Retry
+          </Button>
+        )}
+        {item.status === 'ready' && (
+          <Button
+            size="sm"
+            className="h-9 rounded-full"
+            onClick={() => void saveReadyFile(item)}
+          >
+            <Download className="h-3.5 w-3.5" />
+            Save
           </Button>
         )}
         {item.status === 'needsOpen' && (
@@ -184,6 +206,11 @@ const QueueRow = ({ item }: { item: QueueItem }) => {
           />
         </div>
       )}
+      {item.status === 'ready' && (
+        <p className="text-xs text-muted-foreground">
+          Tap Save, then choose Save to Files.
+        </p>
+      )}
       {item.status === 'needsOpen' && (
         <p className="text-xs text-muted-foreground">
           This publisher blocks downloads in the browser. Open it in a new tab,
@@ -226,6 +253,7 @@ const ThanksCard = ({ done }: { done: number }) => (
 export const DownloadsDock = () => {
   const [mounted, setMounted] = useState(false);
   const items = useDownloadQueue((state) => state.items);
+  const folder = useSaveFolder((state) => state.folder);
   const paused = useDownloadQueue((state) => state.paused);
   const expanded = useDownloadQueue((state) => state.expanded);
   const batchId = useDownloadQueue((state) => state.batchId);
@@ -255,14 +283,18 @@ export const DownloadsDock = () => {
     }
     if (before.active && !summary.active) {
       setAnnouncement(describeQueue(summary, false));
-      if (summary.total > 1) setExpanded(true);
+      // Open the list for a batch, or so iPhone users can tap Save.
+      if (summary.total > 1 || summary.ready > 0) setExpanded(true);
     }
   }, [summary, setExpanded]);
 
   if (!mounted || items.length === 0) return null;
 
   const showThanks =
-    !summary.active && summary.done > 0 && thanksDismissedForBatch !== batchId;
+    !summary.active &&
+    summary.ready === 0 &&
+    summary.done > 0 &&
+    thanksDismissedForBatch !== batchId;
   const label = describeQueue(summary, paused);
   const finishedCount = summary.done + summary.needsOpen + summary.failed;
 
@@ -324,6 +356,32 @@ export const DownloadsDock = () => {
                 Clear finished
               </Button>
             )}
+            {isFolderSaveSupported() &&
+              (folder ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="ml-auto h-10 max-w-[60%] text-muted-foreground"
+                  onClick={() => useSaveFolder.getState().setFolder(null)}
+                  title="Save to your Downloads folder instead"
+                >
+                  <FolderOpen className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Saving to “{folder.name}” · Stop</span>
+                </Button>
+              ) : (
+                summary.queued + summary.downloading > 1 && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="ml-auto h-10"
+                    onClick={() => void chooseSaveFolder()}
+                    title="Save the rest of this batch into one folder, without a prompt per file"
+                  >
+                    <FolderOpen className="h-4 w-4" />
+                    Save into a folder
+                  </Button>
+                )
+              ))}
           </div>
           <div className="overflow-y-auto">
             {showThanks && (

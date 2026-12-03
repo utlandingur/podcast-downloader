@@ -1,4 +1,4 @@
-import { describeLink, parseLink } from '../src/lib/podcastLinks';
+import { describeLink, isResolvableLink, parseLink } from '../src/lib/podcastLinks';
 
 describe('parseLink', () => {
   test('plain search terms are not links', () => {
@@ -31,10 +31,19 @@ describe('parseLink', () => {
   });
 
   test('Spotify links are flagged', () => {
-    expect(parseLink('https://open.spotify.com/show/4rOoJ6Egrf8K2IrywzwOMk')).toEqual({
+    expect(parseLink('https://open.spotify.com/show/4rOoJ6Egrf8K2IrywzwOMk?si=x')).toEqual({
+      kind: 'spotify',
+      showId: '4rOoJ6Egrf8K2IrywzwOMk',
+    });
+    expect(
+      parseLink('https://open.spotify.com/intl-de/show/4rOoJ6Egrf8K2IrywzwOMk'),
+    ).toEqual({ kind: 'spotify', showId: '4rOoJ6Egrf8K2IrywzwOMk' });
+    expect(parseLink('https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk')).toEqual({
       kind: 'spotify',
     });
     expect(parseLink('spotify.link/abc')).toEqual({ kind: 'spotify' });
+    expect(isResolvableLink({ kind: 'spotify' })).toBe(false);
+    expect(isResolvableLink({ kind: 'spotify', showId: 'x' })).toBe(true);
   });
 
   test('other http(s) urls are treated as feeds', () => {
@@ -63,5 +72,6 @@ describe('parseLink', () => {
   test('every kind has a hint', () => {
     expect(describeLink({ kind: 'apple', itunesId: '1' })).toMatch(/Apple/);
     expect(describeLink({ kind: 'spotify' })).toMatch(/Spotify-only/);
+    expect(describeLink({ kind: 'spotify', showId: 'x' })).toMatch(/Spotify show link/);
   });
 });

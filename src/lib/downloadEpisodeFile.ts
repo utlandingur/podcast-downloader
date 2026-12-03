@@ -4,6 +4,7 @@ import {
   type DownloadEpisodeOptions,
   type DownloadHandlerResult,
 } from '@/lib/downloadEpisodeFile.base';
+import { writeToFolder } from '@/lib/downloadQueue/folder';
 
 const readBlobWithProgress = async (
   response: Response,
@@ -38,14 +39,27 @@ const readBlobWithProgress = async (
 const webDownloadHandler = async (
   options: DownloadEpisodeOptions,
 ): Promise<DownloadHandlerResult> => {
-  const { url, filename, signal, onProgress } = options;
+  const { url, filename, signal, onProgress, onFileReady, folder } = options;
   const anchor = document.createElement('a');
 
   try {
     const response = await fetch(url, { signal });
     if (!response.ok) throw new Error('Failed to fetch the file');
+    if (folder) {
+      await writeToFolder(folder, filename, response, signal, onProgress);
+      anchor.remove();
+      return { success: true };
+    }
     const blob = await readBlobWithProgress(response, onProgress);
     if (!blob || blob.size === 0) throw new Error('Received empty blob.');
+
+    if (onFileReady) {
+      onFileReady(
+        new File([blob], filename, { type: blob.type || 'audio/mpeg' }),
+      );
+      anchor.remove();
+      return { success: true };
+    }
 
     const blobUrl = window.URL.createObjectURL(blob);
     anchor.href = blobUrl;

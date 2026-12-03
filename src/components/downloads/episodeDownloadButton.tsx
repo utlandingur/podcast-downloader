@@ -5,6 +5,7 @@ import { LoadingSpinner } from '@/components/ui/loadingSpinner';
 import { cn } from '@/lib/utils';
 import { useQueueItem } from '@/lib/downloadQueue/hooks';
 import { openInNewTab } from '@/lib/downloadQueue/runner';
+import { saveReadyFile } from '@/lib/downloadQueue/readyFiles';
 import { useDownloadQueue, type QueueInput } from '@/lib/downloadQueue/store';
 
 type Props = {
@@ -54,6 +55,19 @@ export const EpisodeDownloadButton = ({
           {item.progress === null
             ? 'Downloading'
             : `${Math.round(item.progress * 100)}%`}
+        </Button>
+      );
+    case 'ready':
+      return (
+        <Button
+          size="sm"
+          className={base}
+          onClick={() => void saveReadyFile(item)}
+          aria-label={`Save ${input.title}`}
+          data-testid={testId}
+        >
+          <Download className="h-4 w-4" />
+          Save
         </Button>
       );
     case 'needsOpen':

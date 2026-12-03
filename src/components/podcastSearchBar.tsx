@@ -7,7 +7,7 @@ import {
   searchPodcastsV1,
   searchPodcastsV2,
 } from '@/lib/api/podcasts';
-import { describeLink, parseLink } from '@/lib/podcastLinks';
+import { describeLink, isResolvableLink, parseLink } from '@/lib/podcastLinks';
 import { cn } from '@/lib/utils';
 import type { PodcastV2 } from '@/types/podcasts';
 
@@ -48,7 +48,7 @@ export const PodcastSearchBar = ({
   const resolveLink = async (term: string) => {
     const link = parseLink(term);
     if (!link) return null;
-    if (link.kind !== 'apple' && link.kind !== 'rss') return [];
+    if (!isResolvableLink(link)) return [];
     try {
       const resolved = await resolvePodcastLinkApi(term);
       return resolved.podcasts;
@@ -91,7 +91,7 @@ export const PodcastSearchBar = ({
   const renderHint = (inputValue: string) => {
     const link = parseLink(inputValue);
     if (!link) return null;
-    const recognised = link.kind === 'apple' || link.kind === 'rss';
+    const recognised = isResolvableLink(link);
     return (
       <p
         className={cn(
