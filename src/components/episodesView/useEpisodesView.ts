@@ -2,6 +2,7 @@
 import { DownloadState } from '@/components/downloadPodcastButton';
 import { PodcastEpisodeV2 } from '@/types/podcasts';
 import { matchesEpisodeSearch } from '@/lib/episodeSearch';
+import { useQueueDoneEpisodeIds } from '@/lib/downloadQueue/hooks';
 import { useState, useMemo, useEffect } from 'react';
 import { useUserStore } from '@/hooks/useUserStore';
 import { getUserPodcastInfo } from '@/lib/getUserPodcastInfo';
@@ -17,6 +18,7 @@ export const useEpisodesView = (podcastId: string) => {
   const [localDownloadedIds, setLocalDownloadedIds] = useState<string[]>([]);
 
   const { data, loading } = usePodcastEpisodesV2(podcastId);
+  const queueDoneIds = useQueueDoneEpisodeIds(podcastId);
 
   useEffect(() => {
     if (loading !== undefined) setIsLoading(loading);
@@ -83,6 +85,7 @@ export const useEpisodesView = (podcastId: string) => {
     const downloadedIds = new Set([
       ...(userPodcastInfo?.downloaded_episodes ?? []),
       ...localDownloadedIds,
+      ...queueDoneIds,
     ]);
     const filtered = (episodeData || []).filter((episode) => {
       // Filter by search term
@@ -111,6 +114,7 @@ export const useEpisodesView = (podcastId: string) => {
     showDownloaded,
     userPodcastInfo,
     localDownloadedIds,
+    queueDoneIds,
   ]);
 
   const episodesToDisplay = useMemo(() => {
@@ -140,9 +144,12 @@ export const useEpisodesView = (podcastId: string) => {
     };
 
     return filteredEpisodes.map((episode) => {
-      const isDownloaded = userPodcastInfo
-        ? userPodcastInfo.downloaded_episodes.includes(episode.id.toString())
-        : localDownloadedIds.includes(episode.id.toString());
+      const episodeKey = episode.id.toString();
+      const isDownloaded =
+        queueDoneIds.includes(episodeKey) ||
+        (userPodcastInfo
+          ? userPodcastInfo.downloaded_episodes.includes(episodeKey)
+          : localDownloadedIds.includes(episodeKey));
       if (isDownloaded) {
         episode.downloadState = DownloadState.Downloaded;
       }
@@ -158,6 +165,7 @@ export const useEpisodesView = (podcastId: string) => {
     addDownloadedEpisode,
     userPodcastInfo,
     localDownloadedIds,
+    queueDoneIds,
   ]);
 
   return {

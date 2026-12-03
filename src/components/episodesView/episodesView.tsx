@@ -1,18 +1,16 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { DebouncedInput } from '../ui/input';
 import { EpisodeList, EpisodeListSkeleton } from '../episodeList/episodeList';
-import { Download, Heart, Lock } from 'lucide-react';
+import { Download, Heart, ListChecks, Lock } from 'lucide-react';
 import { useEpisodesView } from './useEpisodesView';
 import { useToggleFavourite } from '@/hooks/useToggleFavourite';
 import { LoginPortal } from '../loginPortal';
 import { Button } from '@/components/ui/button';
-import { LoadingSpinner } from '@/components/ui/loadingSpinner';
-import { DownloadState } from '@/components/downloadPodcastButton';
 import type { EpisodeListItem } from '@/components/episodeList/episode';
-import { downloadEpisodeFile } from '@/lib/downloadEpisodeFile';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { useDownloadQueue, type QueueInput } from '@/lib/downloadQueue/store';
+import { SelectionBar, hasAcceptedBulkTerms, acceptBulkTerms } from './selectionBar';
 import { formatEpisodeFilename } from '@/lib/formatEpisodeFilename';
 import {
   Dialog,
@@ -29,6 +27,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 type Props = {
   podcastName: string;
   podcastId: string;
+  podcastImage?: string;
   isLoggedIn: boolean;
 };
 
@@ -39,7 +38,12 @@ const BULK_DOWNLOAD_LIMIT = 10;
 // operations that could strain browser, network, or backend resources.
 const BULK_DOWNLOAD_MAX = 100;
 
-export const EpisodesView = ({ podcastName, podcastId, isLoggedIn }: Props) => {
+export const EpisodesView = ({
+  podcastName,
+  podcastId,
+  podcastImage,
+  isLoggedIn,
+}: Props) => {
   const {
     searchTerm,
     setSearchTerm,
@@ -54,27 +58,13 @@ export const EpisodesView = ({ podcastName, podcastId, isLoggedIn }: Props) => {
   } = useEpisodesView(podcastId);
   const { favourited, toggleFavourite } = useToggleFavourite(podcastId);
 
-  const [bulkProgress, setBulkProgress] = useState({
-    active: false,
-    total: 0,
-    completed: 0,
-  });
-  const bulkCancelRef = useRef(false);
-  const currentAbortRef = useRef<AbortController | null>(null);
-  const isMountedRef = useRef(true);
-
   const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
-  const [bulkFallback, setBulkFallback] = useState<{
-    key: string;
-    count: number;
-  } | null>(null);
   const maxBulkCount = Math.min(BULK_DOWNLOAD_MAX, episodesToDisplay.length);
   const defaultBulkCount =
     maxBulkCount > 0 ? Math.min(BULK_DOWNLOAD_LIMIT, maxBulkCount) : 0;
   const [bulkCountInput, setBulkCountInput] = useState(
     defaultBulkCount ? `${defaultBulkCount}` : '',
   );
-  const isBulkDownloading = bulkProgress.active;
 
   useEffect(() => {
     if (!bulkDialogOpen) {
@@ -82,92 +72,58 @@ export const EpisodesView = ({ podcastName, podcastId, isLoggedIn }: Props) => {
     }
   }, [bulkDialogOpen, defaultBulkCount]);
 
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      bulkCancelRef.current = true;
-      currentAbortRef.current?.abort();
-    };
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(
+    () => new Set(),
+  );
+  const toggleSelected = useCallback((id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }, []);
+  // Changing podcast starts a fresh selection.
+  useEffect(() => setSelectedIds(new Set()), [podcastId]);
 
-  const downloadEpisode = async (
-    item: EpisodeListItem,
-    signal?: AbortSignal,
-  ): Promise<{ title: string; url: string } | null> => {
-    const { episode, updateDownloadState } = item;
-    const filename = formatEpisodeFilename({
+  const toQueueInput = useCallback(
+    ({ episode }: EpisodeListItem): QueueInput => ({
+      podcastId,
       podcastName,
-      episodeNumber: episode.episodeNumber,
-      episodeTitle: episode.title,
-    });
-
-    if (isMountedRef.current) {
-      updateDownloadState(episode.id, DownloadState.Downloading);
-    }
-
-    const nextState = await downloadEpisodeFile({
+      episodeId: episode.id.toString(),
+      title: episode.title,
       url: episode.episodeUrl,
-      filename,
-      signal,
-      suppressFallbackOpen: true,
-    });
+      filename: formatEpisodeFilename({
+        podcastName,
+        episodeNumber: episode.episodeNumber,
+        episodeTitle: episode.title,
+      }),
+      sizeBytes: episode.sizeBytes,
+    }),
+    [podcastId, podcastName],
+  );
 
-    if (isMountedRef.current) {
-      updateDownloadState(episode.id, nextState);
-    }
+  const selectedItems = useMemo(
+    () =>
+      episodesToDisplay.filter(({ episode }) => selectedIds.has(episode.id)),
+    [episodesToDisplay, selectedIds],
+  );
 
-    if (nextState === DownloadState.downloadedInNewTab) {
-      return { title: episode.title, url: episode.episodeUrl };
-    }
-
-    return null;
+  const addToDownloads = (items: EpisodeListItem[]) => {
+    if (items.length === 0) return;
+    const queue = useDownloadQueue.getState();
+    queue.enqueue(items.map(toQueueInput));
+    if (items.length > 1) queue.setExpanded(true);
   };
 
-  const handleBulkDownload = async (requestedCount: number) => {
-    if (isLoading || isBulkDownloading || requestedCount === 0) return;
-
-    bulkCancelRef.current = false;
-    if (isMountedRef.current) {
-      setBulkProgress({ active: true, total: requestedCount, completed: 0 });
-    }
-    const items = episodesToDisplay.slice(0, requestedCount);
-    const fallbacks: { title: string; url: string }[] = [];
-    for (let i = 0; i < items.length; i += 1) {
-      if (bulkCancelRef.current) break;
-      const controller = new AbortController();
-      currentAbortRef.current = controller;
-      const fallback = await downloadEpisode(items[i], controller.signal);
-      if (fallback) {
-        fallbacks.push(fallback);
-      }
-      currentAbortRef.current = null;
-      if (bulkCancelRef.current) break;
-      if (isMountedRef.current) {
-        setBulkProgress((prev) => ({
-          ...prev,
-          completed: prev.completed + 1,
-        }));
-      }
-    }
-    if (isMountedRef.current) {
-      setBulkProgress({ active: false, total: 0, completed: 0 });
-    }
-
-    if (fallbacks.length > 0 && isMountedRef.current) {
-      const key = `bulk-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      localStorage.setItem(
-        key,
-        JSON.stringify({ createdAt: Date.now(), items: fallbacks }),
-      );
-      setBulkFallback({ key, count: fallbacks.length });
-    }
-  };
-
-  const handleCancelBulkDownload = () => {
-    bulkCancelRef.current = true;
-    currentAbortRef.current?.abort();
-  };
+  const selectAllShown = () =>
+    setSelectedIds(
+      new Set(
+        episodesToDisplay
+          .slice(0, BULK_DOWNLOAD_MAX)
+          .map(({ episode }) => episode.id),
+      ),
+    );
 
   const parsedBulkCount = Number.parseInt(bulkCountInput, 10);
   const isBulkCountValid =
@@ -273,10 +229,19 @@ export const EpisodesView = ({ podcastName, podcastId, isLoggedIn }: Props) => {
           />
         )}
 
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={selectAllShown}
+          disabled={isLoading || episodesToDisplay.length === 0}
+        >
+          <ListChecks className="h-4 w-4" />
+          Select all shown
+        </Button>
+
         <Dialog
           open={bulkDialogOpen}
           onOpenChange={(open) => {
-            if (isBulkDownloading) return;
             setBulkDialogOpen(open);
           }}
         >
@@ -284,20 +249,13 @@ export const EpisodesView = ({ podcastName, podcastId, isLoggedIn }: Props) => {
             <Button
               size="sm"
               variant="outline"
-              disabled={isLoading || isBulkDownloading || maxBulkCount === 0}
+              disabled={isLoading || maxBulkCount === 0}
             >
               <Download className="h-4 w-4" />
               Bulk download
             </Button>
           </DialogTrigger>
-          <DialogContent
-            onPointerDownOutside={(event) => {
-              if (isBulkDownloading) event.preventDefault();
-            }}
-            onEscapeKeyDown={(event) => {
-              if (isBulkDownloading) event.preventDefault();
-            }}
-          >
+          <DialogContent>
             <DialogHeader>
               <DialogTitle>Bulk download</DialogTitle>
               <DialogDescription>
@@ -305,8 +263,9 @@ export const EpisodesView = ({ podcastName, podcastId, isLoggedIn }: Props) => {
                 applied). Max {maxBulkCount}, up to {BULK_DOWNLOAD_MAX}.
                 <br />
                 <br />
-                If any downloads fail, we will offer a single list in a new
-                tab so you can finish them manually.
+                They&apos;re added to Downloads and saved one at a time, so you
+                can keep browsing. Any the publisher blocks will be ready to
+                open in a new tab.
                 <br />
                 <br />
                 <strong>
@@ -346,7 +305,7 @@ export const EpisodesView = ({ podcastName, podcastId, isLoggedIn }: Props) => {
                 Cancel
               </Button>
               <Button
-                disabled={isLoading || isBulkDownloading || !isBulkCountValid}
+                disabled={isLoading || !isBulkCountValid}
                 onClick={() => {
                   if (!isBulkCountValid) return;
                   setBulkDialogOpen(false);
@@ -354,84 +313,42 @@ export const EpisodesView = ({ podcastName, podcastId, isLoggedIn }: Props) => {
                     parsedBulkCount,
                     maxBulkCount,
                   );
-                  handleBulkDownload(requestedCount);
+                  acceptBulkTerms();
+                  addToDownloads(episodesToDisplay.slice(0, requestedCount));
                 }}
               >
-                Start download
+                Add to Downloads
               </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
       </div>
-      {bulkFallback && (
-        <Alert>
-          <AlertTitle>Manual downloads needed</AlertTitle>
-          <AlertDescription>
-            {bulkFallback.count} episodes need manual download. Open the list in
-            a new tab to finish them.
-          </AlertDescription>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              onClick={() =>
-                window.open(
-                  `/open-audio?batch=${bulkFallback.key}`,
-                  '_blank',
-                  'noopener,noreferrer',
-                )
-              }
-            >
-              Open list
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setBulkFallback(null)}
-            >
-              Dismiss
-            </Button>
-          </div>
-        </Alert>
-      )}
-      <div className={cn('relative')}>
-        {isBulkDownloading && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-md bg-background/80 backdrop-blur-sm">
-            <LoadingSpinner size={32} />
-            <div
-              className="text-sm text-muted-foreground"
-              aria-live="polite"
-              aria-atomic="true"
-            >
-              Bulk downloading · {bulkProgress.completed} of{' '}
-              {bulkProgress.total} completed
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleCancelBulkDownload}
-            >
-              Cancel
-            </Button>
-          </div>
+      <div>
+        {isLoading && <EpisodeListSkeleton />}
+        {isLoading === false && !filteredEpisodes.length ? (
+          <div>No episodes found</div>
+        ) : (
+          <EpisodeList
+            episodes={episodesToDisplay}
+            podcastId={podcastId}
+            podcastName={podcastName}
+            podcastImage={podcastImage}
+            selectedIds={selectedIds}
+            onToggleSelected={toggleSelected}
+            isLoading={isLoading}
+          />
         )}
-        <div
-          className={cn(
-            isBulkDownloading && 'pointer-events-none select-none opacity-60',
-          )}
-          aria-busy={isBulkDownloading}
-        >
-          {isLoading && <EpisodeListSkeleton />}
-          {isLoading === false && !filteredEpisodes.length ? (
-            <div>No episodes found</div>
-          ) : (
-            <EpisodeList
-              episodes={episodesToDisplay}
-              podcastName={podcastName}
-              isLoading={isLoading}
-            />
-          )}
-        </div>
       </div>
+      <SelectionBar
+        items={selectedItems}
+        needsTerms={!hasAcceptedBulkTerms()}
+        onClear={() => setSelectedIds(new Set())}
+        onDownload={() => {
+          acceptBulkTerms();
+          addToDownloads(selectedItems);
+          setSelectedIds(new Set());
+        }}
+      />
     </div>
   );
 };

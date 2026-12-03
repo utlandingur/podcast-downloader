@@ -1,0 +1,287 @@
+'use client';
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+
+export type QueueStatus =
+  | 'queued'
+  | 'downloading'
+  | 'done'
+  // The publisher's server blocked an in-browser download: the visitor has to
+  // open the file in a new tab (a click is needed, so popups aren't blocked).
+  | 'needsOpen'
+  | 'failed';
+
+export type QueueInput = {
+  podcastId: string;
+  podcastName: string;
+  episodeId: string;
+  title: string;
+  url: string;
+  filename: string;
+  sizeBytes?: number | null;
+};
+
+export type QueueItem = QueueInput & {
+  key: string;
+  status: QueueStatus;
+  /** 0–1 while downloading when the size is known, otherwise null. */
+  progress: number | null;
+  error?: string;
+  addedAt: number;
+  finishedAt?: number;
+  /** Set once the file was opened in a new tab (for 'needsOpen' items). */
+  openedAt?: number;
+};
+
+type QueueState = {
+  items: QueueItem[];
+  paused: boolean;
+  /** Whether the visitor has opened the panel (vs the collapsed pill). */
+  expanded: boolean;
+  /** Bumped when a new batch starts, so the thank-you card can show again. */
+  batchId: number;
+  thanksDismissedForBatch: number | null;
+};
+
+type QueueActions = {
+  enqueue: (inputs: QueueInput[]) => number;
+  start: (key: string) => void;
+  setProgress: (key: string, progress: number | null) => void;
+  finish: (key: string, status: 'done' | 'needsOpen' | 'failed', error?: string) => void;
+  requeue: (key: string) => void;
+  retry: (key: string) => void;
+  markOpened: (key: string) => void;
+  remove: (key: string) => void;
+  clearFinished: () => void;
+  pause: () => void;
+  resume: () => void;
+  setExpanded: (expanded: boolean) => void;
+  dismissThanks: () => void;
+};
+
+export const queueKey = (podcastId: string, episodeId: string) =>
+  `${podcastId}:${episodeId}`;
+
+// Finished items kept in the list (and in storage) so it doesn't grow forever.
+const MAX_FINISHED_KEPT = 50;
+
+const isFinished = (status: QueueStatus) =>
+  status === 'done' || status === 'needsOpen' || status === 'failed';
+
+const trimFinished = (items: QueueItem[]) => {
+  const finished = items.filter((item) => isFinished(item.status));
+  if (finished.length <= MAX_FINISHED_KEPT) return items;
+  const drop = new Set(
+    finished
+      .sort((a, b) => (a.finishedAt ?? 0) - (b.finishedAt ?? 0))
+      .slice(0, finished.length - MAX_FINISHED_KEPT)
+      .map((item) => item.key),
+  );
+  return items.filter((item) => !drop.has(item.key));
+};
+
+const update = (
+  items: QueueItem[],
+  key: string,
+  patch: Partial<QueueItem>,
+): QueueItem[] =>
+  items.map((item) => (item.key === key ? { ...item, ...patch } : item));
+
+export const useDownloadQueue = create<QueueState & QueueActions>()(
+  persist(
+    (set, get) => ({
+      items: [],
+      paused: false,
+      expanded: false,
+      batchId: 0,
+      thanksDismissedForBatch: null,
+
+      enqueue: (inputs) => {
+        const existing = new Map(get().items.map((item) => [item.key, item]));
+        const now = Date.now();
+        const added: QueueItem[] = [];
+        const requeued = new Set<string>();
+        for (const input of inputs) {
+          const key = queueKey(input.podcastId, input.episodeId);
+          const current = existing.get(key);
+          if (current && !isFinished(current.status)) continue; // already waiting
+          if (current) {
+            requeued.add(key);
+            continue;
+          }
+          added.push({
+            ...input,
+            key,
+            status: 'queued',
+            progress: null,
+            addedAt: now,
+          });
+        }
+        const count = added.length + requeued.size;
+        if (count === 0) return 0;
+        set((state) => {
+          const hadActive = state.items.some(
+            (item) => !isFinished(item.status),
+          );
+          return {
+            items: trimFinished([
+              ...state.items.map((item) =>
+                requeued.has(item.key)
+                  ? {
+                      ...item,
+                      status: 'queued' as const,
+                      progress: null,
+                      error: undefined,
+                      finishedAt: undefined,
+                      addedAt: now,
+                    }
+                  : item,
+              ),
+              ...added,
+            ]),
+            paused: false,
+            batchId: hadActive ? state.batchId : state.batchId + 1,
+          };
+        });
+        return count;
+      },
+
+      start: (key) =>
+        set((state) => ({
+          items: update(state.items, key, {
+            status: 'downloading',
+            progress: null,
+            error: undefined,
+          }),
+        })),
+
+      setProgress: (key, progress) =>
+        set((state) => ({ items: update(state.items, key, { progress }) })),
+
+      finish: (key, status, error) =>
+        set((state) => ({
+          items: trimFinished(
+            update(state.items, key, {
+              status,
+              error,
+              progress: status === 'done' ? 1 : null,
+              finishedAt: Date.now(),
+            }),
+          ),
+        })),
+
+      // Back to waiting without counting as a retry (used when pausing).
+      requeue: (key) =>
+        set((state) => ({
+          items: update(state.items, key, { status: 'queued', progress: null }),
+        })),
+
+      retry: (key) =>
+        set((state) => ({
+          items: update(state.items, key, {
+            status: 'queued',
+            progress: null,
+            error: undefined,
+            finishedAt: undefined,
+          }),
+          paused: false,
+        })),
+
+      markOpened: (key) =>
+        set((state) => ({
+          items: update(state.items, key, { openedAt: Date.now() }),
+        })),
+
+      remove: (key) =>
+        set((state) => ({
+          items: state.items.filter((item) => item.key !== key),
+        })),
+
+      clearFinished: () =>
+        set((state) => ({
+          items: state.items.filter((item) => !isFinished(item.status)),
+        })),
+
+      pause: () => set({ paused: true }),
+      resume: () => set({ paused: false }),
+      setExpanded: (expanded) => set({ expanded }),
+      dismissThanks: () =>
+        set((state) => ({ thanksDismissedForBatch: state.batchId })),
+    }),
+    {
+      name: 'download-queue',
+      version: 1,
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        items: state.items,
+        batchId: state.batchId,
+        thanksDismissedForBatch: state.thanksDismissedForBatch,
+      }),
+      // A download in flight when the tab closed can't resume: its bytes are
+      // gone. Put it back in line and wait for the visitor to press Resume.
+      merge: (persisted, current) => {
+        const saved = (persisted ?? {}) as Partial<QueueState>;
+        const items = (saved.items ?? []).map((item) =>
+          item.status === 'downloading'
+            ? { ...item, status: 'queued' as const, progress: null }
+            : item,
+        );
+        return {
+          ...current,
+          ...saved,
+          items,
+          paused: items.some((item) => item.status === 'queued'),
+          expanded: false,
+        };
+      },
+    },
+  ),
+);
+
+export type QueueSummary = {
+  total: number;
+  done: number;
+  needsOpen: number;
+  failed: number;
+  queued: number;
+  downloading: number;
+  active: boolean;
+  /** Overall progress of items that can finish here (excludes failed / new tab). */
+  percent: number;
+  current?: QueueItem;
+};
+
+export const summariseQueue = (items: QueueItem[]): QueueSummary => {
+  let done = 0;
+  let needsOpen = 0;
+  let failed = 0;
+  let queued = 0;
+  let downloading = 0;
+  let progressSum = 0;
+  let current: QueueItem | undefined;
+  for (const item of items) {
+    if (item.status === 'done') {
+      done += 1;
+      progressSum += 1;
+    } else if (item.status === 'needsOpen') needsOpen += 1;
+    else if (item.status === 'failed') failed += 1;
+    else if (item.status === 'queued') queued += 1;
+    else if (item.status === 'downloading') {
+      downloading += 1;
+      progressSum += item.progress ?? 0;
+      current = current ?? item;
+    }
+  }
+  const countable = done + queued + downloading;
+  return {
+    total: items.length,
+    done,
+    needsOpen,
+    failed,
+    queued,
+    downloading,
+    active: queued + downloading > 0,
+    percent: countable === 0 ? 0 : Math.round((progressSum / countable) * 100),
+    current,
+  };
+};

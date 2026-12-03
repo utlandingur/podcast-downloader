@@ -36,6 +36,11 @@ export const cancelElectronDownload = async (
   _downloadId: string,
 ): Promise<{ success: boolean } | null> => null;
 
+export const subscribeElectronDownloadProgress = (
+  _downloadId: string,
+  _callback: (received: number, total: number | null) => void,
+): (() => void) => () => {};
+
 export const remoteRequest = async (
   _payload: {
     path: string;

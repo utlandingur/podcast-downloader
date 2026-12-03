@@ -1,3 +1,5 @@
+import { DownloadsDock } from '@/components/downloads/downloadsDock';
+import { MiniPlayer } from '@/components/miniPlayer';
 import type { Metadata } from 'next';
 import '@/globals.css';
 import { QueryClientProvider } from '@/providers/QueryClientProvider';
@@ -81,6 +83,8 @@ export default async function RootLayout({
             <QueryClientProvider>
               <SyncUserWrapper>{children}</SyncUserWrapper>
             </QueryClientProvider>
+            <DownloadsDock />
+            <MiniPlayer />
             <footer className="py-6 text-center text-xs text-muted-foreground">
               Personal use only.
               <br />
@@ -89,6 +93,8 @@ export default async function RootLayout({
               <br />
               Consider supporting the podcast creators.
             </footer>
+            {/* Room for the fixed mini-player so it never covers the footer. */}
+            <div aria-hidden="true" style={{ height: 'var(--mini-player-height, 0px)' }} />
           </ThemeProvider>
         </SessionProvider>
       </body>

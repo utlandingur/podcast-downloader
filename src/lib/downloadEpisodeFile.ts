@@ -5,16 +5,46 @@ import {
   type DownloadHandlerResult,
 } from '@/lib/downloadEpisodeFile.base';
 
+const readBlobWithProgress = async (
+  response: Response,
+  onProgress?: DownloadEpisodeOptions['onProgress'],
+): Promise<Blob> => {
+  if (!onProgress || !response.body) return response.blob();
+
+  const declared = Number(response.headers.get('content-length'));
+  const total = Number.isFinite(declared) && declared > 0 ? declared : null;
+  const type = response.headers.get('content-type') ?? undefined;
+  const reader = response.body.getReader();
+  const chunks: BlobPart[] = [];
+  let received = 0;
+  let lastReport = 0;
+
+  onProgress(0, total);
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.byteLength;
+    const now = Date.now();
+    if (now - lastReport > 250) {
+      lastReport = now;
+      onProgress(received, total);
+    }
+  }
+  onProgress(received, total ?? received);
+  return new Blob(chunks, type ? { type } : undefined);
+};
+
 const webDownloadHandler = async (
   options: DownloadEpisodeOptions,
 ): Promise<DownloadHandlerResult> => {
-  const { url, filename, signal } = options;
+  const { url, filename, signal, onProgress } = options;
   const anchor = document.createElement('a');
 
   try {
     const response = await fetch(url, { signal });
     if (!response.ok) throw new Error('Failed to fetch the file');
-    const blob = await response.blob();
+    const blob = await readBlobWithProgress(response, onProgress);
     if (!blob || blob.size === 0) throw new Error('Received empty blob.');
 
     const blobUrl = window.URL.createObjectURL(blob);

@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 
-test('bulk download shows spinner while processing', async ({ page }) => {
+test('bulk download adds episodes to Downloads and saves them one by one', async ({
+  page,
+}) => {
   await page.route('**/audio-*.mp3', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 600));
     await route.fulfill({
@@ -10,23 +12,21 @@ test('bulk download shows spinner while processing', async ({ page }) => {
     });
   });
 
-  await page.goto('/');
+  await page.goto('/podcasts/v2/123');
 
-  const searchInput = page.getByPlaceholder('Podcast title');
-  await searchInput.fill('planet');
-  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('button', { name: 'Bulk download' }).click();
+  await page.getByRole('button', { name: 'Add to Downloads' }).click();
 
-  await page.getByText('Planet Money').click();
-  await page.waitForURL('**/podcasts/v2/123');
-
-  const bulkButton = page.getByRole('button', { name: 'Bulk download' });
-  await bulkButton.click();
-
-  await page.getByRole('button', { name: 'Start download' }).click();
-
-  const bulkStatus = page.getByText(/Bulk downloading/i);
-  await expect(bulkStatus).toBeVisible();
-  await expect(bulkStatus).toBeHidden({ timeout: 15_000 });
+  const downloads = page.getByRole('region', { name: 'Downloads' });
+  await expect(downloads).toBeVisible();
+  await expect(downloads.getByText(/Downloading 1 of 2/)).toBeVisible();
+  await expect(downloads.getByText('All 2 downloaded', { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+  // Thank-you card only once everything has finished.
+  await expect(downloads.getByText('All 2 downloaded.')).toBeVisible();
+  await downloads.getByRole('button', { name: 'Not now' }).click();
+  await expect(downloads.getByText('All 2 downloaded.')).toBeHidden();
 
   await expect(page.getByTestId('download-1')).toHaveText(/Downloaded/i);
   await expect(page.getByTestId('download-2')).toHaveText(/Downloaded/i);

@@ -4,6 +4,7 @@ const fs = require('fs');
 const net = require('net');
 const { fork } = require('child_process');
 const { pipeline } = require('stream/promises');
+const { Transform } = require('stream');
 
 const DEFAULT_START_URL = 'http://localhost:3000';
 const DEFAULT_REMOTE_API_BASE = 'https://podcasttomp3.com';
@@ -171,7 +172,30 @@ const ensureUniquePath = (dir, filename) => {
 
 const activeDownloads = new Map();
 
-const downloadEpisode = async (url, filename, downloadId) => {
+const PROGRESS_INTERVAL_MS = 250;
+
+// Counts bytes as they stream to disk and reports at most ~4 times a second.
+const createProgressCounter = (total, report) => {
+  let received = 0;
+  let lastSent = 0;
+  return new Transform({
+    transform(chunk, _encoding, callback) {
+      received += chunk.length;
+      const now = Date.now();
+      if (now - lastSent >= PROGRESS_INTERVAL_MS) {
+        lastSent = now;
+        report(received, total);
+      }
+      callback(null, chunk);
+    },
+    flush(callback) {
+      report(received, total);
+      callback();
+    },
+  });
+};
+
+const downloadEpisode = async (url, filename, downloadId, sender) => {
   const controller = new AbortController();
   if (typeof downloadId === 'string' && downloadId) {
     activeDownloads.set(downloadId, controller);
@@ -199,9 +223,22 @@ const downloadEpisode = async (url, filename, downloadId) => {
       throw new Error('Download response had no body.');
     }
 
-    await pipeline(response.body, fs.createWriteStream(targetPath), {
-      signal: controller.signal,
-    });
+    const lengthHeader = Number(response.headers.get('content-length'));
+    const total =
+      Number.isFinite(lengthHeader) && lengthHeader > 0 ? lengthHeader : null;
+    const report = (received, size) => {
+      if (!sender || sender.isDestroyed() || typeof downloadId !== 'string') {
+        return;
+      }
+      sender.send('download-progress', { downloadId, received, total: size });
+    };
+
+    await pipeline(
+      response.body,
+      createProgressCounter(total, report),
+      fs.createWriteStream(targetPath),
+      { signal: controller.signal },
+    );
     return { success: true, path: targetPath };
   } catch (error) {
     if (controller.signal.aborted) {
@@ -439,9 +476,14 @@ const fetchRemote = async (payload) =>
   });
 
 const registerIpcHandlers = () => {
-  ipcMain.handle('download-episode', async (_event, payload) => {
+  ipcMain.handle('download-episode', async (event, payload) => {
     if (!payload) return { success: false, error: 'Missing payload.' };
-    return downloadEpisode(payload.url, payload.filename, payload.downloadId);
+    return downloadEpisode(
+      payload.url,
+      payload.filename,
+      payload.downloadId,
+      event.sender,
+    );
   });
 
   ipcMain.handle('cancel-download', async (_event, downloadId) => {

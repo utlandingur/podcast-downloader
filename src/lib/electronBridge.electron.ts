@@ -25,6 +25,20 @@ export const cancelElectronDownload = async (downloadId: string) => {
   return window.electronAPI.cancelDownload(downloadId);
 };
 
+export const subscribeElectronDownloadProgress = (
+  downloadId: string,
+  callback: (received: number, total: number | null) => void,
+): (() => void) => {
+  if (!isElectron() || !window.electronAPI?.onDownloadProgress) {
+    return () => {};
+  }
+  return window.electronAPI.onDownloadProgress((progress) => {
+    if (progress?.downloadId === downloadId) {
+      callback(progress.received, progress.total);
+    }
+  });
+};
+
 export const remoteRequest = async (payload: {
   path: string;
   method?: string;

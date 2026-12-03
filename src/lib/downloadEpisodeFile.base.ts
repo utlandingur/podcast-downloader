@@ -8,6 +8,8 @@ type DownloadEpisodeOptions = {
   filename: string;
   signal?: AbortSignal;
   suppressFallbackOpen?: boolean;
+  /** Bytes received so far and the total size, when the server says it. */
+  onProgress?: (received: number, total: number | null) => void;
 };
 
 type DownloadHandlerResult = {
