@@ -1,7 +1,8 @@
 import { geistSans, geistMono } from './fonts';
 import type { Metadata } from 'next';
 import { HowItWorks } from '@/components/howItWorks';
-import { UserReviews } from '@/components/userReviews';
+import { RecentlyOpened } from '@/components/recentlyOpened';
+import { TrendingPodcasts } from '@/components/trendingPodcasts';
 import { Support } from '@/components/support';
 import { FAQ } from '@/components/faq';
 import { Features } from '@/components/features';
@@ -9,6 +10,8 @@ import { Hero } from '@/components/hero/hero';
 import { Reveal } from '@/components/reveal';
 
 export const dynamic = 'force-static';
+// Trending podcasts refresh hourly.
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: 'PodcastToMp3 - Download Podcasts as MP3',
@@ -62,19 +65,18 @@ export default async function Home() {
       <Reveal className="w-full" delayMs={0}>
         <Hero />
       </Reveal>
+      <RecentlyOpened />
+      <TrendingPodcasts />
       <Reveal className="w-full" delayMs={120}>
-        <UserReviews />
-      </Reveal>
-      <Reveal className="w-full" delayMs={180}>
-        <Features />
-      </Reveal>
-      <Reveal className="w-full" delayMs={240}>
         <HowItWorks />
       </Reveal>
-      <Reveal className="w-full" delayMs={300}>
+      <Reveal className="w-full" delayMs={180}>
         <Support />
       </Reveal>
-      <Reveal className="w-full" delayMs={360}>
+      <Reveal className="w-full" delayMs={240}>
+        <Features />
+      </Reveal>
+      <Reveal className="w-full" delayMs={300}>
         <FAQ />
       </Reveal>
     </main>

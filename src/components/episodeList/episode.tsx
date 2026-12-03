@@ -8,6 +8,7 @@ import DOMPurify from 'dompurify';
 import { CSSProperties } from 'react';
 import { Skeleton } from '../ui/skeleton';
 import { formatEpisodeFilename } from '@/lib/formatEpisodeFilename';
+import { getEpisodeMetaParts } from '@/lib/episodeMeta';
 
 export type EpisodeListItem = {
   episode: PodcastEpisodeV2;
@@ -33,6 +34,10 @@ export const Episode = ({
   const datePublished = new Date(episode.datePublished);
 
   const cleanDescription = DOMPurify.sanitize(description);
+  const metaParts = [
+    datePublished.toLocaleDateString(),
+    ...getEpisodeMetaParts(episode),
+  ];
   const filename = formatEpisodeFilename({
     podcastName,
     episodeNumber: episode.episodeNumber,
@@ -48,8 +53,12 @@ export const Episode = ({
       )}
     >
       <div className="flex flex-col gap-2">
-        <div className={cn('text-xs uppercase tracking-wide text-muted-foreground')}>
-          {datePublished.toLocaleDateString()}
+        <div
+          className={cn(
+            'font-mono text-xs tracking-wide text-muted-foreground',
+          )}
+        >
+          {metaParts.join(' · ')}
         </div>
         <div className={cn('line-clamp-2 text-base font-semibold leading-snug')}>
           {title}

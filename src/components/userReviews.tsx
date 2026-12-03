@@ -9,30 +9,13 @@ import {
 import AutoScroll from "embla-carousel-auto-scroll";
 import { Coffee } from "lucide-react";
 import { Container } from "./container";
+import { supporterQuotes } from "@/lib/supporters";
 
 export function UserReviews() {
-  const reviews = [
-    {
-      text: "Thank you so much for this tool! I hope it'll be around for years to come.",
-      author: "OhLordyA",
-      source: "BuyMeACoffee",
-    },
-    {
-      text: "Thank you so much! after scouring the internet, you solved my problem in less than a minute!",
-      author: "K. V",
-      source: "BuyMeACoffee",
-    },
-    {
-      text: "Thanks so much for this. I was looking for a simple way to look up my shows and download episodes as files that I can put onto an old iPhone that I use purely for offline music and podcasts. This is great!",
-      author: "Tom Prior",
-      source: "BuyMeACoffee",
-    },
-    {
-      text: "Thanks for creating and sharing this. It's really helpful and means that I can download history podcast episodes for my elderly father to listen to in the car via USB stick (he is beyond using bluetooth devices and/or podcasts on his phone :)",
-      author: "Em",
-      source: "BuyMeACoffee",
-    },
-  ];
+  const reviews = supporterQuotes.map((quote) => ({
+    ...quote,
+    source: 'BuyMeACoffee',
+  }));
   const carouselReviews = [...reviews, ...reviews];
 
   return (
