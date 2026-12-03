@@ -1,10 +1,10 @@
 'use server';
 import type {
   PodcastEpisode,
-  PodcastEpisodeResponseV2,
   PodcastEpisodeV2,
 } from '@/types/podcasts';
 import { getPodcastIndexHeaders } from './getPodcastIndexHeaders';
+import { toPodcastEpisodeV2 } from '@/lib/episodeMapping';
 
 export const lookupPodcastEpisodes = async (
   collectionId: string,
@@ -28,7 +28,7 @@ export const lookupPodcastEpisodesV2 = async (
     );
     url.searchParams.append('id', id);
     url.searchParams.append('start', start ? start.toString() : '0'); // Min 0
-    url.searchParams.append('max', '3000'); // Min 1, Max 1000
+    url.searchParams.append('max', '1000'); // Podcast Index caps this at 1000
     // url.searchParams.append('fulltext', 'true'); // If present, return the full text value of any text fields (ex: description). If not provided, field value is truncated to 100 words.
 
     const response = await fetch(url, {
@@ -47,22 +47,7 @@ export const lookupPodcastEpisodesV2 = async (
       return [];
     }
 
-    const episodes = data.items.map((item: PodcastEpisodeResponseV2) => {
-      const { description, datePublished, episode, enclosureUrl, title, id } =
-        item;
-
-      const podcastEpisode: PodcastEpisodeV2 = {
-        description,
-        datePublished: new Date(Number(datePublished) * 1000), // convert from unix timestamp
-        episodeNumber: episode,
-        episodeUrl: enclosureUrl,
-        title,
-        id,
-      };
-      return podcastEpisode;
-    });
-
-    return episodes;
+    return data.items.map(toPodcastEpisodeV2);
   } catch (error) {
     console.error('Error fetching episodes', error);
   }
@@ -93,14 +78,7 @@ export const lookupRecentPodcastEpisodes = async (
     const data = await response.json();
     if (!data.items || data.items.length === 0) return [];
 
-    return data.items.map((item: PodcastEpisodeResponseV2) => ({
-      id: item.id,
-      title: item.title,
-      description: item.description,
-      datePublished: new Date(Number(item.datePublished) * 1000),
-      episodeNumber: item.episode,
-      episodeUrl: item.enclosureUrl,
-    }));
+    return data.items.map(toPodcastEpisodeV2);
   } catch (error) {
     console.error('Error fetching recent episodes', error);
     return [];
@@ -116,7 +94,7 @@ export const lookupOlderPodcastEpisodes = async (
       'https://api.podcastindex.org/api/1.0/episodes/byfeedid',
     );
     url.searchParams.append('id', id);
-    url.searchParams.append('max', '3000'); // Paginate in chunks
+    url.searchParams.append('max', '1000'); // Podcast Index caps this at 1000
     url.searchParams.append('before', `${lastTimestamp ?? oneMonthAgo}`); // Default: Before last month
 
     const response = await fetch(url, {
@@ -130,14 +108,7 @@ export const lookupOlderPodcastEpisodes = async (
     const data = await response.json();
     if (!data.items || data.items.length === 0) return [];
 
-    return data.items.map((item: PodcastEpisodeResponseV2) => ({
-      id: item.id,
-      title: item.title,
-      description: item.description,
-      datePublished: new Date(Number(item.datePublished) * 1000),
-      episodeNumber: item.episode,
-      episodeUrl: item.enclosureUrl,
-    }));
+    return data.items.map(toPodcastEpisodeV2);
   } catch (error) {
     console.error('Error fetching older episodes', error);
     return [];

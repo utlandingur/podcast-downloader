@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge';
+import { SUPPORTER_COUNT_LABEL } from '@/lib/supporters';
 import { PodcastSearchBar } from '../podcastSearchBar';
 import { CanScrollIcon } from './canScrollIcon';
 import { DesktopDownloadButton } from './desktopDownloadButton';
@@ -19,7 +20,7 @@ export function Hero() {
               variant="secondary"
               className="rounded-full px-4 py-1 text-xs uppercase tracking-[0.2em]"
             >
-              Loved by 240+ supporters
+              Loved by {SUPPORTER_COUNT_LABEL} supporters
             </Badge>
             <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl md:text-6xl lg:text-7xl">
               The easy way to download podcast MP3s
@@ -47,7 +48,7 @@ export function Hero() {
               variant="outline"
               className="px-4 py-2 text-sm font-medium backdrop-blur"
             >
-              No ads or tracking whatsoever
+              No ads or tracking
             </Badge>
             <Badge
               variant="outline"

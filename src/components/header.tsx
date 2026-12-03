@@ -5,6 +5,7 @@ import { LoginOutDialog } from './LoginOutDialog';
 import { Coffee, Podcast, User } from 'lucide-react';
 import { Button } from './ui/button';
 import { SessionContextValue, useSession } from '@/lib/authClient';
+import { BUY_ME_A_COFFEE_URL } from '@/lib/supporters';
 
 const Spacer = () => <div className="font-thin text-muted-foreground">|</div>;
 
@@ -33,6 +34,15 @@ export const Header = () => {
   );
 };
 
+const SupportLink = () => (
+  <Link href={BUY_ME_A_COFFEE_URL} target="_blank" rel="noreferrer">
+    <Button variant="ghost" className="rounded-full px-3">
+      <Coffee className="fill-yellow-300" />
+      <span>Support</span>
+    </Button>
+  </Link>
+);
+
 const ButtonsToRender = ({ status, loggedIn }: { status: SessionContextValue["status"]; loggedIn:boolean }) => {
   if (status === "loading") {
     return null; // or a loading spinner
@@ -47,12 +57,7 @@ const ButtonsToRender = ({ status, loggedIn }: { status: SessionContextValue["st
               </Button>
             </Link>
             <Spacer />
-            <Link href={'https://buymeacoffee.com/utlandingur'} target="_blank">
-              <Button variant="ghost" className="rounded-full px-3">
-                <Coffee className="fill-yellow-300" />
-                <span>Support</span>
-              </Button>
-            </Link>
+            <SupportLink />
             <Spacer />
             <Link href={'/profile'}>
               <Button variant="ghost" className="rounded-full" size="icon">
@@ -70,6 +75,8 @@ const ButtonsToRender = ({ status, loggedIn }: { status: SessionContextValue["st
             <span>Download App</span>
           </Button>
         </Link>
+        <Spacer />
+        <SupportLink />
         <Spacer />
         <LoginOutDialog mode="login" />
       </>

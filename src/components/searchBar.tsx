@@ -1,11 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useCombobox } from 'downshift';
 import { useQuery } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
 import { LoadingSpinner } from '@/components/ui/loadingSpinner';
-import { CoffeeButton } from './coffeeButton';
 import { Image } from '@/components/ui/image';
 import { Button } from '@/components/ui/button';
 import { SearchInput } from './ui/searchInput';
@@ -19,7 +18,6 @@ export type SearchResult = {
 
 type SearchBarProps = {
   searchQuery: (searchTerm: string) => Promise<SearchResult[]>;
-  showCoffee?: boolean;
   staleTime?: number;
   enabled?: boolean;
   queryKey?: string[];
@@ -28,12 +26,17 @@ type SearchBarProps = {
   showButton?: boolean;
   inputClassName?: string;
   buttonClassName?: string;
+  /** Pre-fills the input, e.g. with the current query on a results page. */
+  initialValue?: string;
+  /** Called on Enter (with no suggestion highlighted) or the Search button. */
+  onSubmit?: (searchTerm: string) => void;
+  /** Optional line under the input, e.g. "Apple Podcasts link recognised". */
+  renderHint?: (inputValue: string) => ReactNode;
 };
 
 const SEARCH_DEBOUNCE_MS = 350;
 
 export const SearchBar = ({
-  showCoffee,
   enabled = true,
   searchQuery,
   width = 'w-72 sm:w-96',
@@ -43,9 +46,12 @@ export const SearchBar = ({
   buttonClassName,
   staleTime = 5 * 60 * 1000,
   queryKey,
+  initialValue = '',
+  onSubmit,
+  renderHint,
 }: SearchBarProps) => {
-  const [inputValue, setInputValue] = useState('');
-  const [debouncedValue, setDebouncedValue] = useState('');
+  const [inputValue, setInputValue] = useState(initialValue);
+  const [debouncedValue, setDebouncedValue] = useState(initialValue.trim());
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -106,6 +112,17 @@ export const SearchBar = ({
               onClick: () => {
                 if (inputValue.trim().length > 0) openMenu();
               },
+              onKeyDown: (event) => {
+                if (
+                  event.key === 'Enter' &&
+                  highlightedIndex === -1 &&
+                  onSubmit &&
+                  inputValue.trim()
+                ) {
+                  event.preventDefault();
+                  onSubmit(inputValue.trim());
+                }
+              },
               name: 'search',
               'aria-label': 'Search podcasts',
             })}
@@ -115,6 +132,10 @@ export const SearchBar = ({
             <Button
               className={cn('font-bold', buttonClassName)}
               onClick={() => {
+                if (onSubmit && inputValue.trim()) {
+                  onSubmit(inputValue.trim());
+                  return;
+                }
                 inputRef.current?.focus();
                 openMenu();
               }}
@@ -147,7 +168,10 @@ export const SearchBar = ({
                     <li
                       key={`${result.name}-${index}`}
                       className={cn(
-                        'grid grid-cols-[64px_auto] items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors',
+                        'items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors',
+                        result.image
+                          ? 'grid grid-cols-[64px_auto]'
+                          : 'flex min-h-11 font-medium text-primary',
                         highlightedIndex === index &&
                           'bg-accent text-accent-foreground',
                       )}
@@ -171,16 +195,10 @@ export const SearchBar = ({
           </ul>
         </div>
       </div>
-      {showCoffee && (
-        <>
-          <div className={cn('text-center')}>
-            <p>
-              If you love this site, please consider buying a coffee. It costs
-              time and money to run this site.
-            </p>
-          </div>
-          <CoffeeButton />
-        </>
+      {renderHint && inputValue.trim() && (
+        <div className="-mt-6 w-full text-center text-sm" aria-live="polite">
+          {renderHint(inputValue.trim())}
+        </div>
       )}
     </div>
   );

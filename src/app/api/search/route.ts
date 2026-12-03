@@ -20,7 +20,11 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const limit = limitParam ? Number.parseInt(limitParam, 10) : 6;
+  const MAX_LIMIT = 60;
+  const parsedLimit = limitParam ? Number.parseInt(limitParam, 10) : 6;
+  const limit = Number.isFinite(parsedLimit)
+    ? Math.min(Math.max(parsedLimit, 1), MAX_LIMIT)
+    : 6;
 
   try {
     if (source === 'v1') {

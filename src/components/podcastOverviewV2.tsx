@@ -3,7 +3,8 @@ import { Session } from 'next-auth';
 import type { PodcastV2 } from '@/types/podcasts';
 import { Image } from '@/components/ui/image';
 import { cn } from '@/lib/utils';
-import { Donate } from './donate';
+import { SupportStrip } from './supportStrip';
+import { RememberRecentPodcast } from './recentlyOpened';
 import Link from 'next/link';
 
 type PodcastOverviewV2Props = {
@@ -20,6 +21,11 @@ export const PodcastOverviewV2 = ({
     : undefined;
   return (
     <>
+      <RememberRecentPodcast
+        id={podcast.id.toString()}
+        title={podcast.title}
+        image={podcast.image}
+      />
       <h1 className={cn('text-center line-clamp-5 w-full')}>{podcast.title}</h1>
       {officialUrl ? (
         <Link href={officialUrl} target="_blank" rel="noreferrer">
@@ -49,7 +55,7 @@ export const PodcastOverviewV2 = ({
         isLoggedIn={!!session}
       />
       <div className="w-[98%] max-w-[720px] px-4">
-        <Donate className="bg-foreground text-background" />
+        <SupportStrip />
       </div>
       {/* Broken */}
       {/* <Link href={podcast.feedUrl} target="_blank">

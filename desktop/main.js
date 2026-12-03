@@ -169,7 +169,14 @@ const ensureUniquePath = (dir, filename) => {
   return candidate;
 };
 
-const downloadEpisode = async (url, filename) => {
+const activeDownloads = new Map();
+
+const downloadEpisode = async (url, filename, downloadId) => {
+  const controller = new AbortController();
+  if (typeof downloadId === 'string' && downloadId) {
+    activeDownloads.set(downloadId, controller);
+  }
+  let targetPath;
   try {
     if (typeof url !== 'string' || typeof filename !== 'string') {
       throw new Error('Invalid download request.');
@@ -182,9 +189,9 @@ const downloadEpisode = async (url, filename) => {
 
     const downloadsDir = app.getPath('downloads');
     const safeName = sanitizeFilename(filename);
-    const targetPath = ensureUniquePath(downloadsDir, safeName);
+    targetPath = ensureUniquePath(downloadsDir, safeName);
 
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) {
       throw new Error(`Download failed (${response.status}).`);
     }
@@ -192,10 +199,18 @@ const downloadEpisode = async (url, filename) => {
       throw new Error('Download response had no body.');
     }
 
-    await pipeline(response.body, fs.createWriteStream(targetPath));
+    await pipeline(response.body, fs.createWriteStream(targetPath), {
+      signal: controller.signal,
+    });
     return { success: true, path: targetPath };
   } catch (error) {
+    if (controller.signal.aborted) {
+      if (targetPath) fs.promises.unlink(targetPath).catch(() => {});
+      return { success: false, aborted: true };
+    }
     return { success: false, error: toErrorMessage(error) };
+  } finally {
+    if (typeof downloadId === 'string') activeDownloads.delete(downloadId);
   }
 };
 
@@ -426,7 +441,14 @@ const fetchRemote = async (payload) =>
 const registerIpcHandlers = () => {
   ipcMain.handle('download-episode', async (_event, payload) => {
     if (!payload) return { success: false, error: 'Missing payload.' };
-    return downloadEpisode(payload.url, payload.filename);
+    return downloadEpisode(payload.url, payload.filename, payload.downloadId);
+  });
+
+  ipcMain.handle('cancel-download', async (_event, downloadId) => {
+    const controller = activeDownloads.get(downloadId);
+    if (!controller) return { success: false };
+    controller.abort();
+    return { success: true };
   });
 
   ipcMain.handle('open-auth-window', async (_event, authUrl) => {

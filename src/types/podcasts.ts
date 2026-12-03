@@ -71,6 +71,9 @@ export type PodcastEpisodeResponseV2 = {
   transcriptUrl: URL | null;
   transcripts: { url: URL; type: TranscriptType }[];
   enclosureUrl: string; // link to the file
+  enclosureType?: string; // MIME type, e.g. audio/mpeg
+  enclosureLength?: number; // bytes, as declared by the publisher (often 0 or wrong)
+  duration?: number | null; // seconds
 };
 
 export type PodcastEpisodeV2 = {
@@ -78,6 +81,10 @@ export type PodcastEpisodeV2 = {
   description: string; // description of the podcast episode
   datePublished: Date;
   episodeNumber: number | null; // episode number
+  seasonNumber?: number | null;
+  durationSeconds?: number | null;
+  sizeBytes?: number | null; // declared by the publisher, so treat as approximate
+  fileType?: string | null; // MIME type, e.g. audio/mpeg
   language?: string;
   id: number;
   episodeUrl: string;
