@@ -104,16 +104,23 @@
     },
     "mac": {
       "icon": "public/web-app-manifest-512x512.png",
-      "target": ["dmg"],
+      "target": [
+        "dmg"
+      ],
       "identity": null
     },
     "win": {
       "icon": "desktop/icon.ico",
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "signAndEditExecutable": false
     },
     "linux": {
       "icon": "public/web-app-manifest-512x512.png"
     }
+  },
+  "engines": {
+    "node": "24.x"
   }
 }
