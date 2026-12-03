@@ -76,7 +76,6 @@ export default async function RootLayout({
       </head>
       <body className="min-h-dvh bg-surface font-sans text-ink antialiased">
         <SessionProvider>
-          <Header />
           <ThemeProvider
             attribute="class" // Ensures theme is applied using a class
             defaultTheme="system"
@@ -84,6 +83,7 @@ export default async function RootLayout({
             disableTransitionOnChange // Optional: Prevents transition effects during hydration
           >
             <QueryClientProvider>
+              <Header />
               <SyncUserWrapper>{children}</SyncUserWrapper>
             </QueryClientProvider>
             <DownloadsDock />

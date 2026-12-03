@@ -1,5 +1,4 @@
 import { PodcastSearchBarV1 } from '@/components/podcastSearchBar';
-import { geistSans, geistMono } from '@/app/fonts';
 import { Suspense } from 'react';
 import { cn } from '@/lib/utils';
 import { PodcastOverview } from '@/components/podcastOverview';
@@ -54,16 +53,16 @@ export default async function PodcastPage({ params }: { params: Params }) {
 
   return (
     <main
-      className={`flex flex-col ${geistSans.variable} ${geistMono.variable} antialiased w-dvw h-full`}
+      className="flex h-full w-full flex-col"
     >
       <div className={cn('px-8 pt-8 max-w-[720px] self-center')}>
-        <Alert className="bg-secondary-foreground text-secondary">
-          <AlertTitle>🎉 Version 2 is Here!</AlertTitle>
+        <Alert className="rounded-ds-lg border-brand-tint-border bg-brand-tint text-ink">
+          <AlertTitle>Version 2 is here</AlertTitle>
           <AlertDescription>
-            You may have bookmarked this page. Go to
-            <Link href="/" className="underline">
+            You may have bookmarked this page. Go to{' '}
+            <Link href="/" className="text-brand-strong underline">
               the homepage
-            </Link>
+            </Link>{' '}
             and search again to access it.
           </AlertDescription>
         </Alert>

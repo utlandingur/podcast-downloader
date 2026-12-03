@@ -32,7 +32,7 @@ test('selected episodes need the personal-use box, and Downloads follows you acr
   await expect(downloads.getByText(/Downloading 1 of 2/)).toBeVisible();
 
   // Client-side navigation keeps the queue running.
-  await page.getByRole('link', { name: 'Back' }).first().click();
+  await page.getByRole('banner').getByRole('link', { name: 'PodcastToMp3', exact: true }).click();
   await page.waitForURL('**/');
   await expect(downloads).toBeVisible();
   await expect(downloads.getByText('All 2 downloaded', { exact: true })).toBeVisible({
@@ -60,13 +60,10 @@ test('unfinished downloads are waiting after a reload', async ({ page }) => {
 
   await page.reload();
 
-  const pill = page.getByRole('button', { name: /Downloads: Paused · 1 waiting/ });
-  await expect(pill).toBeVisible();
-  await pill.click();
-  await page
-    .getByRole('region', { name: 'Downloads' })
-    .getByRole('button', { name: 'Resume' })
-    .click();
+  // Wide screens show Downloads as a side card on the podcast page.
+  const downloads = page.getByRole('region', { name: 'Downloads' });
+  await expect(downloads.getByText('Paused · 1 waiting')).toBeVisible();
+  await downloads.getByRole('button', { name: 'Resume all' }).click();
   await expect(page.getByTestId('download-1')).toHaveText(/Downloaded/i, {
     timeout: 15_000,
   });
@@ -81,7 +78,7 @@ test('play opens the mini-player, which stays open across pages', async ({
     .click();
   const close = page.getByRole('button', { name: 'Close player' });
   await expect(close).toBeVisible();
-  await page.getByRole('link', { name: 'Back' }).first().click();
+  await page.getByRole('banner').getByRole('link', { name: 'PodcastToMp3', exact: true }).click();
   await page.waitForURL('**/');
   await expect(close).toBeVisible();
   await close.click();

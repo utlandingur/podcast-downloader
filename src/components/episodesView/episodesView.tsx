@@ -1,13 +1,13 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { DebouncedInput } from '../ui/input';
 import { EpisodeList, EpisodeListSkeleton } from '../episodeList/episodeList';
-import { Download, Heart, ListChecks, Lock } from 'lucide-react';
+import { ArrowUpDown, Search } from 'lucide-react';
 import { useEpisodesView } from './useEpisodesView';
-import { useToggleFavourite } from '@/hooks/useToggleFavourite';
-import { LoginPortal } from '../loginPortal';
-import { Button } from '@/components/ui/button';
+import { getUserPodcastInfo } from '@/lib/getUserPodcastInfo';
+import { QueuePanel } from '@/components/downloads/downloadsDock';
+import { chip, pill } from '@/components/podcast/styles';
 import type { EpisodeListItem } from '@/components/episodeList/episode';
 import { useDownloadQueue, type QueueInput } from '@/lib/downloadQueue/store';
 import { SelectionBar, hasAcceptedBulkTerms, acceptBulkTerms } from './selectionBar';
@@ -23,13 +23,20 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useUserStore } from '@/hooks/useUserStore';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+
+export type EpisodesHeaderHelpers = {
+  /** Shown episodes out since the visitor last opened this show. */
+  newCount: number;
+  selectNew: () => void;
+};
 
 type Props = {
   podcastName: string;
   podcastId: string;
   podcastImage?: string;
   isLoggedIn: boolean;
+  /** Show header, given helpers for its "Select N new" action. */
+  renderHeader?: (helpers: EpisodesHeaderHelpers) => ReactNode;
 };
 
 // Default number of episodes pre-filled for bulk download. Kept small to avoid
@@ -45,7 +52,7 @@ export const EpisodesView = ({
   podcastName,
   podcastId,
   podcastImage,
-  isLoggedIn,
+  renderHeader,
 }: Props) => {
   const {
     searchTerm,
@@ -59,7 +66,6 @@ export const EpisodesView = ({
     isLoading,
     totalEpisodes,
   } = useEpisodesView(podcastId);
-  const { favourited, toggleFavourite } = useToggleFavourite(podcastId);
 
   const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
   const maxBulkCount = Math.min(BULK_DOWNLOAD_MAX, episodesToDisplay.length);
@@ -86,10 +92,21 @@ export const EpisodesView = ({
       return next;
     });
   }, []);
-  // Opening a podcast clears its "new episodes" badge in the library.
+  // Opening a podcast clears its "new episodes" badge in the library. Note
+  // when they last looked first, so this visit can still mark what's NEW.
   const hasUser = useUserStore((state) => Boolean(state.user));
+  const [lastSeenAt, setLastSeenAt] = useState<number | null>(null);
   useEffect(() => {
-    if (hasUser) void useUserStore.getState().markPodcastSeen(podcastId);
+    if (!hasUser) return;
+    const info = getUserPodcastInfo(
+      podcastId,
+      useUserStore.getState().user?.info,
+    );
+    const seen = info?.last_seen_at
+      ? new Date(info.last_seen_at as unknown as string).getTime()
+      : NaN;
+    setLastSeenAt(Number.isFinite(seen) ? seen : null);
+    void useUserStore.getState().markPodcastSeen(podcastId);
   }, [hasUser, podcastId]);
 
   // Changing podcast starts a fresh selection.
@@ -149,6 +166,56 @@ export const EpisodesView = ({
       ),
     );
 
+  const newIds = useMemo(() => {
+    const ids = new Set<number>();
+    if (lastSeenAt === null) return ids;
+    for (const { episode } of episodesToDisplay) {
+      const published = new Date(episode.datePublished).getTime();
+      if (published > lastSeenAt) ids.add(episode.id);
+    }
+    return ids;
+  }, [episodesToDisplay, lastSeenAt]);
+
+  const selectNew = () =>
+    setSelectedIds(new Set(Array.from(newIds).slice(0, BULK_DOWNLOAD_MAX)));
+
+  // "Season 4" chip: the newest season, when the show has more than one.
+  const latestSeason = useMemo(() => {
+    const seasons = new Set(
+      episodesToDisplay
+        .map(({ episode }) => episode.seasonNumber)
+        .filter((season): season is number => !!season),
+    );
+    return seasons.size > 1 ? Math.max(...Array.from(seasons)) : null;
+  }, [episodesToDisplay]);
+
+  const selectSeason = () => {
+    if (latestSeason === null) return;
+    setSelectedIds(
+      new Set(
+        episodesToDisplay
+          .filter(({ episode }) => episode.seasonNumber === latestSeason)
+          .slice(0, BULK_DOWNLOAD_MAX)
+          .map(({ episode }) => episode.id),
+      ),
+    );
+  };
+
+  const trimmedSearch = searchTerm.trim();
+  const countLabel = isLoading
+    ? 'Loading episodes…'
+    : trimmedSearch
+      ? `${filteredEpisodes.length} ${filteredEpisodes.length === 1 ? 'match' : 'matches'} for “${trimmedSearch}”`
+      : `Showing ${filteredEpisodes.length} of ${totalEpisodes}`;
+
+  const segment = (active: boolean) =>
+    cn(
+      'h-[42px] px-3.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50',
+      active
+        ? 'bg-inverse text-on-inverse'
+        : 'bg-surface text-ink-muted hover:bg-surface-subtle hover:text-ink',
+    );
+
   const parsedBulkCount = Number.parseInt(bulkCountInput, 10);
   const isBulkCountValid =
     Number.isFinite(parsedBulkCount) &&
@@ -156,212 +223,291 @@ export const EpisodesView = ({
     parsedBulkCount <= maxBulkCount;
 
   return (
-    <div className={cn('flex flex-col w-[98%] px-2 sm:px-4 gap-4 max-w-[720px]')}>
-      <section className="rounded-xl border border-border/60 bg-card/30 p-3 sm:p-4">
-        <div className="flex flex-col gap-2">
-          <div className="w-full">
-            <DebouncedInput
-              type="search"
-              value={searchTerm}
-              disabled={isLoading}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className={cn('h-10 w-full')}
-              placeholder="Search episode titles"
-              aria-label="Search episode titles"
-            />
-          </div>
-          <div className={cn('text-xs text-muted-foreground')}>
-            {isLoading
-              ? 'Loading episodes...'
-              : `Showing ${filteredEpisodes.length} of ${totalEpisodes} episodes · ${
-                  showDownloaded ? 'Including downloaded' : 'Hiding downloaded'
-                }`}
-          </div>
-        </div>
-
-        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div
-            className="flex flex-wrap items-center gap-2"
-            role="group"
-            aria-label="Filters"
-          >
-            <ToggleGroup
-              type="single"
-              size="sm"
-              value={isAscending ? 'oldest' : 'newest'}
-              onValueChange={(value) => {
-                if (!value) return;
-                setIsAscending(value === 'oldest');
-              }}
-              disabled={isLoading}
-              aria-label="Sort order"
-            >
-              <ToggleGroupItem value="newest" aria-label="Sort by newest">
-                Newest
-              </ToggleGroupItem>
-              <ToggleGroupItem value="oldest" aria-label="Sort by oldest">
-                Oldest
-              </ToggleGroupItem>
-            </ToggleGroup>
-
-            <ToggleGroup
-              type="single"
-              size="sm"
-              value={showDownloaded ? 'show' : 'hide'}
-              onValueChange={(value) => {
-                if (!value) return;
-                setShowDownloaded(value === 'show');
-              }}
-              disabled={isLoading}
-              aria-label="Downloaded episodes visibility"
-            >
-              <ToggleGroupItem value="show" aria-label="Show downloaded">
-                Show downloaded
-              </ToggleGroupItem>
-              <ToggleGroupItem value="hide" aria-label="Hide downloaded">
-                Hide downloaded
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-
-        </div>
-      </section>
-      <div className="flex flex-wrap items-center gap-2">
-        {isLoggedIn ? (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={toggleFavourite}
-            aria-pressed={favourited}
-          >
-            <Heart
-              className={cn(
-                'h-4 w-4',
-                favourited ? 'fill-current text-primary' : 'text-muted-foreground',
-              )}
-            />
-            Favourite
-          </Button>
-        ) : (
-          <LoginPortal
-            trigger={
-              <Button size="sm" variant="outline">
-                <Lock className="h-4 w-4" />
-                Favourite
-              </Button>
-            }
-          />
-        )}
-
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={selectAllShown}
-          disabled={isLoading || episodesToDisplay.length === 0}
+    <>
+      {renderHeader?.({ newCount: newIds.size, selectNew })}
+      <div className="mx-auto grid w-full max-w-page gap-7 px-4 pb-28 pt-3.5 sm:px-6 sm:pt-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+        <section
+          aria-label="Episodes"
+          className="flex min-w-0 flex-col gap-3.5"
         >
-          <ListChecks className="h-4 w-4" />
-          Select all shown
-        </Button>
-
-        <Dialog
-          open={bulkDialogOpen}
-          onOpenChange={(open) => {
-            setBulkDialogOpen(open);
-          }}
-        >
-          <DialogTrigger asChild>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={isLoading || maxBulkCount === 0}
-            >
-              <Download className="h-4 w-4" />
-              Bulk download
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Bulk download</DialogTitle>
-              <DialogDescription>
-                Download the top episodes from the current view (filters
-                applied). Max {maxBulkCount}, up to {BULK_DOWNLOAD_MAX}.
-                <br />
-                <br />
-                They&apos;re added to Downloads and saved one at a time, so you
-                can keep browsing. Any the publisher blocks will be ready to
-                open in a new tab.
-                <br />
-                <br />
-                <strong>
-                  By using bulk download, you confirm you have found, read
-                  and will respect the podcast host&apos;s terms. Personal use
-                  only.
-                </strong>
-              </DialogDescription>
-            </DialogHeader>
-            <div className="grid gap-2">
-              <label className="text-sm font-medium" htmlFor="bulk-count">
-                How many episodes?
-              </label>
-              <Input
-                id="bulk-count"
-                type="number"
-                min={1}
-                max={maxBulkCount}
-                value={bulkCountInput}
-                onChange={(e) => setBulkCountInput(e.target.value)}
-                aria-invalid={!isBulkCountValid}
-                aria-describedby="bulk-count-error"
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-[1_1_220px]">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3.5 top-1/2 hidden h-4 w-4 -translate-y-1/2 text-ink-subtle sm:block"
               />
-              <p
-                id="bulk-count-error"
-                className={cn(
-                  'text-xs text-destructive',
-                  isBulkCountValid && 'sr-only',
-                )}
-              >
-                Enter a number between 1 and {maxBulkCount}, up to{' '}
-                {BULK_DOWNLOAD_MAX}.
-              </p>
+              <DebouncedInput
+                type="search"
+                autoComplete="off"
+                value={searchTerm}
+                disabled={isLoading}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="h-12 w-full rounded-ds-md border-line-strong bg-surface pl-3.5 pr-3.5 sm:h-11 sm:pl-10 text-base text-ink shadow-none placeholder:text-ink-subtle focus-visible:border-brand focus-visible:ring-1 focus-visible:ring-brand sm:text-[15px] md:text-[15px]"
+                placeholder="Search titles and descriptions"
+                aria-label="Search episodes"
+              />
             </div>
-            <DialogFooter>
-              <Button variant="ghost" onClick={() => setBulkDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                disabled={isLoading || !isBulkCountValid}
-                onClick={() => {
-                  if (!isBulkCountValid) return;
-                  setBulkDialogOpen(false);
-                  const requestedCount = Math.min(
-                    parsedBulkCount,
-                    maxBulkCount,
-                  );
-                  acceptBulkTerms();
-                  addToDownloads(episodesToDisplay.slice(0, requestedCount));
-                }}
+            <div
+              role="group"
+              aria-label="Sort"
+              className="hidden overflow-hidden rounded-ds-md border border-line-strong sm:inline-flex"
+            >
+              <button
+                type="button"
+                aria-pressed={!isAscending}
+                disabled={isLoading}
+                className={segment(!isAscending)}
+                onClick={() => setIsAscending(false)}
               >
-                Add to Downloads
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      </div>
-      <div>
-        {isLoading && <EpisodeListSkeleton />}
-        {isLoading === false && !filteredEpisodes.length ? (
-          <div>No episodes found</div>
-        ) : (
-          <EpisodeList
-            episodes={episodesToDisplay}
-            podcastId={podcastId}
-            podcastName={podcastName}
-            podcastImage={podcastImage}
-            selectedIds={selectedIds}
-            onToggleSelected={toggleSelected}
-            isLoading={isLoading}
-          />
-        )}
+                Newest
+              </button>
+              <button
+                type="button"
+                aria-pressed={isAscending}
+                disabled={isLoading}
+                className={segment(isAscending)}
+                onClick={() => setIsAscending(true)}
+              >
+                Oldest
+              </button>
+            </div>
+            <button
+              type="button"
+              aria-pressed={!showDownloaded}
+              disabled={isLoading}
+              onClick={() => setShowDownloaded(!showDownloaded)}
+              className={cn(
+                'hidden h-11 rounded-ds-md border border-line-strong px-3.5 text-sm transition-colors sm:inline-block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50',
+                showDownloaded
+                  ? 'bg-surface text-ink-muted hover:bg-surface-subtle hover:text-ink'
+                  : 'border-inverse bg-inverse text-on-inverse',
+              )}
+            >
+              Hide downloaded
+            </button>
+          </div>
+
+          <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 text-sm text-ink-muted sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+            <span className="mr-1 hidden shrink-0 sm:inline">Select:</span>
+            {newIds.size > 0 && (
+              <button type="button" className={cn(chip, 'sm:hidden')} onClick={selectNew}>
+                Select new
+              </button>
+            )}
+            <button
+              type="button"
+              className={chip}
+              onClick={selectAllShown}
+              disabled={isLoading || episodesToDisplay.length === 0}
+            >
+              <span className="sm:hidden">Select all</span>
+              <span className="hidden sm:inline">All shown</span>
+            </button>
+            {newIds.size > 0 && (
+              <button type="button" className={cn(chip, 'hidden sm:inline-flex')} onClick={selectNew}>
+                New ({newIds.size})
+              </button>
+            )}
+            {/* Phones: sort and the downloaded filter live in this chip row. */}
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={() => setIsAscending(!isAscending)}
+              aria-label={isAscending ? 'Sorted oldest first. Sort newest first' : 'Sorted newest first. Sort oldest first'}
+              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-surface-muted px-3.5 text-sm font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:hidden"
+            >
+              {isAscending ? 'Oldest' : 'Newest'}
+              <ArrowUpDown aria-hidden="true" className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              disabled={isLoading}
+              aria-pressed={!showDownloaded}
+              onClick={() => setShowDownloaded(!showDownloaded)}
+              className={cn(
+                'inline-flex min-h-10 shrink-0 items-center rounded-full px-3.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:hidden',
+                showDownloaded ? 'bg-surface-muted text-ink' : 'bg-inverse text-on-inverse',
+              )}
+            >
+              Hide downloaded
+            </button>
+            {latestSeason !== null && (
+              <button type="button" className={chip} onClick={selectSeason}>
+                Season {latestSeason}
+              </button>
+            )}
+            <Dialog
+              open={bulkDialogOpen}
+              onOpenChange={(open) => {
+                setBulkDialogOpen(open);
+              }}
+            >
+              <DialogTrigger asChild>
+                <button
+                  type="button"
+                  className={chip}
+                  disabled={isLoading || maxBulkCount === 0}
+                >
+                  Bulk download
+                </button>
+              </DialogTrigger>
+              <DialogContent className="rounded-ds-xl border-line bg-surface text-ink sm:rounded-ds-xl">
+                <DialogHeader>
+                  <DialogTitle className="text-xl font-semibold text-ink">
+                    Bulk download
+                  </DialogTitle>
+                  <DialogDescription className="text-sm leading-relaxed text-ink-muted">
+                    Download the top episodes from the current view (filters
+                    applied). Max {maxBulkCount}, up to {BULK_DOWNLOAD_MAX}.
+                    <br />
+                    <br />
+                    They&apos;re added to Downloads and saved one at a time, so
+                    you can keep browsing. Any the publisher blocks will be
+                    ready to open in a new tab.
+                    <br />
+                    <br />
+                    <strong className="text-ink">
+                      By using bulk download, you confirm you have found, read
+                      and will respect the podcast host&apos;s terms. Personal
+                      use only.
+                    </strong>
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-2">
+                  <label className="text-sm font-medium text-ink" htmlFor="bulk-count">
+                    How many episodes?
+                  </label>
+                  <Input
+                    id="bulk-count"
+                    type="number"
+                    min={1}
+                    max={maxBulkCount}
+                    value={bulkCountInput}
+                    onChange={(e) => setBulkCountInput(e.target.value)}
+                    aria-invalid={!isBulkCountValid}
+                    aria-describedby="bulk-count-error"
+                    className="h-11 rounded-ds-md border-line-strong bg-surface text-base text-ink shadow-none focus-visible:border-brand focus-visible:ring-brand"
+                  />
+                  <p
+                    id="bulk-count-error"
+                    className={cn(
+                      'm-0 text-xs text-danger',
+                      isBulkCountValid && 'sr-only',
+                    )}
+                  >
+                    Enter a number between 1 and {maxBulkCount}, up to{' '}
+                    {BULK_DOWNLOAD_MAX}.
+                  </p>
+                </div>
+                <DialogFooter className="gap-2">
+                  <button
+                    type="button"
+                    className={pill.secondary}
+                    onClick={() => setBulkDialogOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className={pill.primary}
+                    disabled={isLoading || !isBulkCountValid}
+                    onClick={() => {
+                      if (!isBulkCountValid) return;
+                      setBulkDialogOpen(false);
+                      const requestedCount = Math.min(
+                        parsedBulkCount,
+                        maxBulkCount,
+                      );
+                      acceptBulkTerms();
+                      addToDownloads(episodesToDisplay.slice(0, requestedCount));
+                    }}
+                  >
+                    Add to Downloads
+                  </button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+            {selectedIds.size > 0 && (
+              <button
+                type="button"
+                className="inline-flex min-h-9 shrink-0 items-center rounded-full px-3 text-sm text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                onClick={() => setSelectedIds(new Set())}
+              >
+                None
+              </button>
+            )}
+            <span
+              className="ml-auto hidden shrink-0 whitespace-nowrap pl-2 text-[13px] sm:inline"
+              aria-live="polite"
+            >
+              {countLabel}
+            </span>
+          </div>
+
+          {isLoading && <EpisodeListSkeleton />}
+          {isLoading === false && !filteredEpisodes.length ? (
+            <div className="flex flex-col items-center gap-2 rounded-ds-lg border border-dashed border-line-strong px-6 py-9 text-center">
+              {trimmedSearch ? (
+                <>
+                  <p className="m-0 text-base font-semibold text-ink">
+                    No episodes match “{trimmedSearch}”
+                  </p>
+                  <p className="m-0 text-sm text-ink-muted">
+                    Searching episode titles and descriptions.
+                  </p>
+                  <button
+                    type="button"
+                    className={cn(chip, 'mt-1.5 min-h-10 px-4')}
+                    onClick={() => setSearchTerm('')}
+                  >
+                    Clear search
+                  </button>
+                </>
+              ) : !showDownloaded && totalEpisodes > 0 ? (
+                <>
+                  <p className="m-0 text-base font-semibold text-ink">
+                    You&apos;ve downloaded every episode
+                  </p>
+                  <p className="m-0 text-sm text-ink-muted">
+                    Downloaded episodes are hidden.
+                  </p>
+                  <button
+                    type="button"
+                    className={cn(chip, 'mt-1.5 min-h-10 px-4')}
+                    onClick={() => setShowDownloaded(true)}
+                  >
+                    Show downloaded
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="m-0 text-base font-semibold text-ink">
+                    No episodes found
+                  </p>
+                  <p className="m-0 text-sm text-ink-muted">
+                    The publisher&apos;s feed didn&apos;t list any episodes.
+                  </p>
+                </>
+              )}
+            </div>
+          ) : (
+            !isLoading && (
+              <EpisodeList
+                episodes={episodesToDisplay}
+                podcastId={podcastId}
+                podcastName={podcastName}
+                podcastImage={podcastImage}
+                selectedIds={selectedIds}
+                newIds={newIds}
+                onToggleSelected={toggleSelected}
+                isLoading={isLoading}
+              />
+            )
+          )}
+        </section>
+        <aside aria-label="Download queue" className="hidden lg:sticky lg:top-4 lg:block">
+          <QueuePanel className="flex max-h-[calc(100vh-2rem)]" />
+        </aside>
       </div>
       <SelectionBar
         items={selectedItems}
@@ -372,6 +518,6 @@ export const EpisodesView = ({
           if (addToDownloads(selectedItems)) setSelectedIds(new Set());
         }}
       />
-    </div>
+    </>
   );
 };

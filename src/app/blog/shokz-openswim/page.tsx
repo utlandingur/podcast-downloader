@@ -1,9 +1,11 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { InfoIcon } from "lucide-react";
 import Link from "next/link";
+import {
+  GuideCallout,
+  GuideLayout,
+  GuideSection,
+  GuideStep,
+  GuideSteps,
+} from "@/components/guide/guide";
 import type { Metadata } from "next";
 import Head from "next/head";
 
@@ -111,165 +113,136 @@ export default function ShokzOpenSwimBlog() {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       </Head>
-      <div className="container mx-auto px-4 py-8 max-w-3xl">
-        <h1 className="text-4xl font-bold mb-6 text-center">
-          Enjoying Your Favorite Podcasts While Swimming
-        </h1>
+      <GuideLayout
+        href="/blog/shokz-openswim"
+        crumb="Shokz OpenSwim"
+        tag="Shokz OpenSwim · 4 min read"
+        title="Enjoying your favourite podcasts while swimming"
+        lede={
+          <p>
+            Dive into a world of audio content with Shokz OpenSwim and
+            PodcastToMp3.com.
+          </p>
+        }
+      >
+        <GuideSection id="introduction" title="Introduction">
+          <p>
+            Thanks to the Shokz OpenSwim headphones, enjoying your favourite
+            podcasts while swimming is now more accessible than ever. These
+            waterproof, bone-conduction headphones are designed for swimmers
+            who want to listen to audio content during their workouts.
+            However, since Bluetooth signals don&apos;t transmit well
+            underwater, the OpenSwim relies on its built-in MP3 player. This
+            means you&apos;ll need to download your podcasts as MP3 files and
+            transfer them to your device.
+          </p>
+        </GuideSection>
 
-        <p className="text-xl mb-8 text-center text-muted-foreground">
-          Dive into a world of audio content with Shokz OpenSwim and
-          PodcastToMP3.com
-        </p>
-
-        <Card className="mb-8">
-          <CardHeader>
-            <CardTitle>Introduction</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <GuideSteps>
+          <GuideStep number={1} title="Download podcasts as MP3 files">
             <p>
-              Thanks to the Shokz OpenSwim headphones, enjoying your favorite
-              podcasts while swimming is now more accessible than ever. These
-              waterproof, bone-conduction headphones are designed for swimmers
-              who want to listen to audio content during their workouts.
-              However, since Bluetooth signals don&apos;t transmit well
-              underwater, the OpenSwim relies on its built-in MP3 player. This
-              means you&apos;ll need to download your podcasts as MP3 files and
-              transfer them to your device.
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="mb-8">
-          <CardHeader>
-            <CardTitle>1. Downloading Podcasts as MP3 Files</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="mb-4">
               To listen to podcasts on your OpenSwim, you&apos;ll first need to
-              download the episodes in MP3 format. While many podcast platforms
-              offer streaming services, not all provide direct MP3 downloads.
-              However, several tools and websites can assist you in this
-              process:
+              download the episodes in MP3 format. While many podcast
+              platforms offer streaming services, not all provide direct MP3
+              downloads. However, several tools and websites can assist you in
+              this process:
             </p>
-            <ul className="list-disc pl-6 mb-4 space-y-2">
+            <ul className="flex list-disc flex-col gap-2 pl-5">
               <li>
-                PodcastToMp3.com: Instantly download podcasts as MP3 files
-                straight from the source.
+                <strong>PodcastToMp3.com:</strong> Instantly download podcasts
+                as MP3 files straight from the source.
               </li>
               <li>
-                Podsync: Create podcast RSS feeds for YouTube channels and
-                playlists
+                <strong>Podsync:</strong> Create podcast RSS feeds for YouTube
+                channels and playlists.
               </li>
               <li>
-                Podcasts.com: Wide range of podcasts with direct MP3 downloads
+                <strong>Podcasts.com:</strong> Wide range of podcasts with
+                direct MP3 downloads.
               </li>
               <li>
-                Podcastdle: Download podcast episodes from various platforms
+                <strong>Podcastdle:</strong> Download podcast episodes from
+                various platforms.
               </li>
               <li>
-                Podbean: Popular podcast hosting platform with MP3 download
-                options
+                <strong>Podbean:</strong> Popular podcast hosting platform with
+                MP3 download options.
               </li>
             </ul>
-            <Alert className="mb-4">
-              <InfoIcon className="h-4 w-4" />
-              <AlertTitle>Why Choose PodcastToMP3.com?</AlertTitle>
-              <AlertDescription>
-                <ul className="list-disc pl-6 mt-2 space-y-1">
-                  <li>
-                    User-Friendly Interface: Quick and hassle-free downloads
-                  </li>
-                  <li>Completely Free: unlimited downloads and no ads</li>
-                  <li>
-                    No Registration or Download Required: Fast and convenient
-                    process
-                  </li>
-                </ul>
-              </AlertDescription>
-            </Alert>
-          </CardContent>
-        </Card>
+          </GuideStep>
 
-        <Card className="mb-8">
-          <CardHeader>
-            <CardTitle>
-              2. Transferring MP3 Files to Your Shokz OpenSwim
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="mb-4">
-              Once you&apos;ve downloaded your desired podcast episodes using
-              PodcastToMP3.com, follow these steps to transfer them to your
-              OpenSwim headphones:
+          <GuideStep
+            number={2}
+            title="Transfer the MP3 files to your Shokz OpenSwim"
+          >
+            <p>
+              Once you&apos;ve downloaded your episodes using PodcastToMp3.com,
+              follow these steps to transfer them to your OpenSwim headphones:
             </p>
-            <ol className="list-decimal pl-6 mb-4 space-y-2">
+            <ol className="flex list-decimal flex-col gap-2 pl-5">
               <li>
-                Connect to Your Computer: Use the included USB cable to connect
-                your OpenSwim to your computer. The device should appear as a
-                removable drive.
+                <strong>Connect to your computer:</strong> Use the included USB
+                cable to connect your OpenSwim to your computer. The device
+                should appear as a removable drive.
               </li>
               <li>
-                Transfer Files: Drag and drop the MP3 files from your computer
-                to the appropriate folder on the OpenSwim device. Ensure that
-                the files are in a supported format and are properly organized
-                for easy access during your swim.
+                <strong>Transfer files:</strong> Drag and drop the MP3 files
+                from your computer to the appropriate folder on the OpenSwim
+                device. Ensure that the files are in a supported format and
+                are properly organised for easy access during your swim.
               </li>
             </ol>
-          </CardContent>
-        </Card>
+          </GuideStep>
 
-        <Card className="mb-8">
-          <CardHeader>
-            <CardTitle>3. Organizing and Playing Your Podcasts</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="mb-4">After transferring the files:</p>
-            <ul className="list-disc pl-6 mb-4 space-y-2">
+          <GuideStep number={3} title="Organise and play your podcasts">
+            <p>After transferring the files:</p>
+            <ul className="flex list-disc flex-col gap-2 pl-5">
               <li>
-                Organize Your Files: Create folders or playlists to categorize
-                your podcasts, making it easier to navigate through episodes
-                while swimming.
+                <strong>Organise your files:</strong> Create folders or
+                playlists to categorise your podcasts, making it easier to
+                navigate through episodes while swimming.
               </li>
               <li>
-                Playback Controls: Familiarize yourself with the OpenSwim&apos;s
-                controls to play, pause, skip, or rewind episodes as needed.
-                This ensures a seamless listening experience during your
-                workout.
+                <strong>Playback controls:</strong> Familiarise yourself with
+                the OpenSwim&apos;s controls to play, pause, skip, or rewind
+                episodes as needed.
               </li>
             </ul>
-          </CardContent>
-        </Card>
+          </GuideStep>
+        </GuideSteps>
 
-        <Card className="mb-8">
-          <CardHeader>
-            <CardTitle>4. Legal and Ethical Considerations</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p>
-              Always ensure that you&apos;re downloading and using podcast
-              content legally. Many podcasts are freely available, but some may
-              have specific terms of use. Respect the creators&apos; rights and
-              avoid distributing downloaded content unlawfully.
-            </p>
-          </CardContent>
-        </Card>
+        <GuideCallout title="Why choose PodcastToMp3.com?">
+          <ul className="mt-1 flex list-disc flex-col gap-1 pl-5">
+            <li>User-friendly interface: quick and hassle-free downloads.</li>
+            <li>Completely free: unlimited downloads and no ads.</li>
+            <li>No registration or install required.</li>
+          </ul>
+        </GuideCallout>
 
-        <Separator className="my-8" />
+        <GuideCallout variant="note" title="Legal and ethical considerations">
+          Always ensure that you&apos;re downloading and using podcast content
+          legally. Many podcasts are freely available, but some may have
+          specific terms of use. Respect the creators&apos; rights and avoid
+          distributing downloaded content unlawfully.
+        </GuideCallout>
 
-        <div className="text-center">
-          <h2 className="text-2xl font-bold mb-4">Conclusion</h2>
-          <p className="mb-6">
-            With the combination of PodcastToMP3.com and the Shokz OpenSwim
+        <GuideSection id="conclusion" title="Conclusion">
+          <p>
+            With the combination of PodcastToMp3.com and the Shokz OpenSwim
             headphones, you can enhance your swimming sessions by listening to
-            your favorite podcasts. By following the steps above, you&apos;ll be
-            able to download, transfer, and enjoy podcast episodes seamlessly,
-            making your time in the water both enjoyable and productive.
+            your favourite podcasts. By following the steps above, you&apos;ll
+            be able to download, transfer, and enjoy podcast episodes
+            seamlessly, making your time in the water both enjoyable and
+            productive.
           </p>
-          <Link href="/">
-            <Button size="lg">Start Downloading Podcasts</Button>
+          <Link
+            href="/"
+            className="inline-flex min-h-11 items-center self-start rounded-full bg-brand px-5 py-3 font-semibold text-on-brand no-underline hover:bg-brand-strong"
+          >
+            Start downloading podcasts
           </Link>
-        </div>
-      </div>
+        </GuideSection>
+      </GuideLayout>
     </>
   );
 }

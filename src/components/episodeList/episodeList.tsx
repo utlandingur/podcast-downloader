@@ -1,11 +1,13 @@
 'use client';
-import { memo, useMemo } from 'react';
-import { FixedSizeList, type FixedSizeListProps } from 'react-window';
+import { memo, useEffect, useMemo, useRef } from 'react';
+import { VariableSizeList, type VariableSizeListProps } from 'react-window';
 import {
   Episode,
   EpisodeListItem,
   EpisodeSkeleton,
 } from '@/components/episodeList/episode';
+import { usePlayer } from '@/lib/player/store';
+import { useMediaQuery } from '@/components/podcast/useMediaQuery';
 
 type EpisodeListProps = {
   episodes: EpisodeListItem[];
@@ -13,6 +15,7 @@ type EpisodeListProps = {
   podcastName: string;
   podcastImage?: string;
   selectedIds: ReadonlySet<number>;
+  newIds?: ReadonlySet<number>;
   onToggleSelected: (id: number) => void;
   isLoading?: boolean;
 };
@@ -38,16 +41,22 @@ const Row = memo(({ index, style, data }: RowProps) => {
       style={style}
       showBorder={index !== data.episodes.length - 1}
       selected={data.selectedIds.has(episode.id)}
+      isNew={data.newIds?.has(episode.id) ?? false}
       onToggleSelected={data.onToggleSelected}
     />
   );
 });
 Row.displayName = 'EpisodeRow';
 
-const ITEM_SIZE = 176;
+// Row heights: compact rows on wide screens (one meta line), room for a
+// wrapped meta line on phones, and extra for the inline "Now playing" line.
+const ROW_WIDE = 76;
+const ROW_NARROW = 88;
+const NOW_PLAYING_EXTRA = 26;
+const MAX_LIST_HEIGHT = 640;
 
-const VirtualList = FixedSizeList as unknown as React.ComponentType<
-  FixedSizeListProps<RowData>
+const VirtualList = VariableSizeList as unknown as React.ForwardRefExoticComponent<
+  VariableSizeListProps<RowData> & React.RefAttributes<VariableSizeList<RowData>>
 >;
 
 export const EpisodeList = ({
@@ -56,9 +65,25 @@ export const EpisodeList = ({
   podcastName,
   podcastImage,
   selectedIds,
+  newIds,
   onToggleSelected,
 }: EpisodeListProps) => {
   const numOfEps = episodes.length;
+  const listRef = useRef<VariableSizeList<RowData>>(null);
+  const isWide = useMediaQuery('(min-width: 640px)');
+  const playingEpisodeId = usePlayer((state) =>
+    state.track?.podcastId === podcastId ? state.track.episodeId : null,
+  );
+  const playingIndex = useMemo(
+    () =>
+      playingEpisodeId === null
+        ? -1
+        : episodes.findIndex(
+            ({ episode }) => episode.id.toString() === playingEpisodeId,
+          ),
+    [episodes, playingEpisodeId],
+  );
+
   const itemData = useMemo<RowData>(
     () => ({
       episodes,
@@ -66,40 +91,63 @@ export const EpisodeList = ({
       podcastName,
       podcastImage,
       selectedIds,
+      newIds,
       onToggleSelected,
     }),
-    [episodes, podcastId, podcastName, podcastImage, selectedIds, onToggleSelected],
+    [
+      episodes,
+      podcastId,
+      podcastName,
+      podcastImage,
+      selectedIds,
+      newIds,
+      onToggleSelected,
+    ],
   );
 
+  const getItemSize = (index: number) =>
+    isWide
+      ? ROW_WIDE + (index === playingIndex ? NOW_PLAYING_EXTRA : 0)
+      : ROW_NARROW;
+
+  // Row heights changed: let react-window measure again.
+  useEffect(() => {
+    listRef.current?.resetAfterIndex(0);
+  }, [isWide, playingIndex, episodes]);
+
+  let totalHeight = 0;
+  for (let i = 0; i < numOfEps && totalHeight < MAX_LIST_HEIGHT; i += 1) {
+    totalHeight += getItemSize(i);
+  }
+
   return (
-    <div className="rounded-2xl border border-border/70 bg-muted/30 p-1 sm:p-2 shadow-sm overflow-hidden">
+    <div className="-mx-4 overflow-hidden border-y border-line bg-surface sm:mx-0 sm:rounded-ds-lg sm:border">
       <VirtualList
-        height={Math.min(620, ITEM_SIZE * numOfEps)}
+        ref={listRef}
+        height={Math.min(MAX_LIST_HEIGHT, totalHeight)}
         itemCount={numOfEps}
-        itemSize={ITEM_SIZE}
+        itemSize={getItemSize}
+        estimatedItemSize={isWide ? ROW_WIDE : ROW_NARROW}
         width={'100%'}
         itemData={itemData}
-        style={{
-          overflowY: 'scroll',
-          scrollbarWidth: 'none', // Firefox: hide scrollbar
-          msOverflowStyle: 'none', // Old Edge: hide scrollbar
-        }}
+        style={{ overflowY: 'auto' }}
         key={numOfEps}
         itemKey={(index, data) => data.episodes[index].episode.id}
       >
-        {Row as unknown as FixedSizeListProps<RowData>['children']}
+        {Row as unknown as VariableSizeListProps<RowData>['children']}
       </VirtualList>
     </div>
   );
 };
 
-export const EpisodeListSkeleton = () => {
-  const skeletones = Array.from({ length: 5 }).map((_, i) => (
-    <EpisodeSkeleton key={i} />
-  ));
-  return (
-    <div className="rounded-2xl border border-border/70 bg-muted/30 p-1 sm:p-2 shadow-sm">
-      {skeletones}
-    </div>
-  );
-};
+export const EpisodeListSkeleton = () => (
+  <div
+    className="-mx-4 overflow-hidden border-y border-line bg-surface sm:mx-0 sm:rounded-ds-lg sm:border"
+    aria-busy="true"
+    aria-label="Loading episodes"
+  >
+    {Array.from({ length: 6 }).map((_, i) => (
+      <EpisodeSkeleton key={i} />
+    ))}
+  </div>
+);

@@ -14,7 +14,7 @@ type Props = {
 };
 
 export const PodcastList = ({ podcasts }: Props) => {
-  const ITEM_SIZE = 120;
+  const ITEM_SIZE = 96;
   const numOfPodcasts = podcasts.length;
   const VirtualList =
     FixedSizeList as unknown as React.ComponentType<
@@ -23,8 +23,13 @@ export const PodcastList = ({ podcasts }: Props) => {
 
   if (!podcasts?.length)
     return (
-      <div className="flex py-4">
-        <p>No favourites found</p>
+      <div className="flex flex-col gap-1 px-6 py-10 text-center">
+        <p className="text-[17px] font-semibold text-ink">
+          Your library is empty
+        </p>
+        <p className="text-sm text-ink-muted">
+          Subscribe to a show and it will appear here.
+        </p>
       </div>
     );
 

@@ -1,11 +1,6 @@
-import { geistSans, geistMono } from '@/app/fonts';
-import { cn } from '@/lib/utils';
 import type { Metadata } from 'next';
 import { getPodcastV2 } from '@/lib/api/podcasts';
 import { PodcastOverviewV2 } from '@/components/podcastOverviewV2';
-import { ArrowLeft } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import Link from 'next/link';
 import { getOptionalSession } from '@/lib/optionalSession';
 
 type Params = Promise<{
@@ -47,22 +42,8 @@ export default async function PodcastPage({ params }: { params: Params }) {
   const session = await getOptionalSession();
 
   return (
-    <main
-      className={`flex flex-col ${geistSans.variable} ${geistMono.variable} antialiased w-dvw h-full pt-4 pb-8 px-2 gap-4 sm:gap-0`}
-    >
-      <Link href={'/'}>
-        <Button className="w-fit text-muted-foreground" variant={'link'}>
-          <ArrowLeft className="h-6 w-6" />
-          Back
-        </Button>
-      </Link>
-      <div
-        className={cn(
-          'flex flex-col h-full w-full items-center justify-start sm:justify-center sm:p-8 gap-8',
-        )}
-      >
-        <PodcastOverviewV2 podcast={podcast} session={session} />
-      </div>
+    <main className="flex w-full flex-1 flex-col bg-surface text-ink">
+      <PodcastOverviewV2 podcast={podcast} session={session} />
     </main>
   );
 }

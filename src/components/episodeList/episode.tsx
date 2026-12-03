@@ -1,14 +1,20 @@
+'use client';
 import type { PodcastEpisodeV2 } from '@/types/podcasts';
 import { DownloadState } from '@/components/downloadPodcastButton';
 import { EpisodeDownloadButton } from '@/components/downloads/episodeDownloadButton';
 import { PlayEpisodeButton } from '@/components/playEpisodeButton';
-import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
-import DOMPurify from 'dompurify';
-import { CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
 import { Skeleton } from '../ui/skeleton';
 import { formatEpisodeFilename } from '@/lib/formatEpisodeFilename';
-import { getEpisodeMetaParts } from '@/lib/episodeMeta';
+import {
+  formatDuration,
+  formatFileSize,
+  formatFileType,
+} from '@/lib/episodeMeta';
+import { isSameTrack, usePlayer } from '@/lib/player/store';
+import { usePlayerProgress } from '@/components/podcast/playerProgress';
+import { badge } from '@/components/podcast/styles';
 
 export type EpisodeListItem = {
   episode: PodcastEpisodeV2;
@@ -23,7 +29,68 @@ type EpisodeProps = {
   podcastImage?: string;
   showBorder: boolean;
   selected: boolean;
+  isNew?: boolean;
   onToggleSelected: (id: number) => void;
+};
+
+const formatDate = (value: Date | string, withYear: boolean) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(withYear ? { year: 'numeric' } : {}),
+  });
+};
+
+/** "#248 · 28 Nov 2026 · 42:18 · 39 MB · MP3"; the number and year from `sm` up. */
+const EpisodeMeta = ({ episode }: { episode: PodcastEpisodeV2 }) => {
+  const number = [
+    episode.seasonNumber ? `S${episode.seasonNumber}` : null,
+    episode.episodeNumber ? `#${episode.episodeNumber}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const rest = [
+    formatDuration(episode.durationSeconds),
+    formatFileSize(episode.sizeBytes),
+    formatFileType(episode.fileType, episode.episodeUrl),
+  ].filter(Boolean);
+  const longDate = formatDate(episode.datePublished, true);
+  const shortDate = formatDate(episode.datePublished, false);
+  const tail = rest.length ? ` · ${rest.join(' · ')}` : '';
+  return (
+    <span className="font-mono text-xs text-ink-muted sm:text-[13px]">
+      {number && <span className="hidden sm:inline">{number} · </span>}
+      {longDate && <span className="hidden sm:inline">{longDate}</span>}
+      {shortDate && <span className="sm:hidden">{shortDate}</span>}
+      {tail}
+    </span>
+  );
+};
+
+/** "Now playing ━━━━ 3:12" under the playing episode (wide screens). */
+const NowPlayingLine = () => {
+  const playing = usePlayer((state) => state.playing);
+  const position = usePlayerProgress((state) => state.position);
+  const duration = usePlayerProgress((state) => state.duration);
+  const percent =
+    duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
+  return (
+    <span className="mt-1 hidden items-center gap-2.5 font-mono text-xs text-brand-strong sm:flex">
+      <span>{playing ? 'Now playing' : 'Paused'}</span>
+      <span
+        aria-hidden="true"
+        className="h-1 max-w-[280px] flex-1 overflow-hidden rounded-full bg-brand-soft"
+      >
+        <span
+          className="block h-1 rounded-full bg-brand"
+          style={{ width: `${percent}%` }}
+        />
+      </span>
+      <span>{formatDuration(position) ?? '0:00'}</span>
+    </span>
+  );
 };
 
 export const Episode = ({
@@ -34,16 +101,10 @@ export const Episode = ({
   style,
   showBorder,
   selected,
+  isNew = false,
   onToggleSelected,
 }: EpisodeProps) => {
-  const { id, title, description, episodeUrl, downloadState } = episode;
-  const datePublished = new Date(episode.datePublished);
-
-  const cleanDescription = DOMPurify.sanitize(description);
-  const metaParts = [
-    datePublished.toLocaleDateString(),
-    ...getEpisodeMetaParts(episode),
-  ];
+  const { id, title, episodeUrl, downloadState } = episode;
   const filename = formatEpisodeFilename({
     podcastName,
     episodeNumber: episode.episodeNumber,
@@ -51,88 +112,104 @@ export const Episode = ({
   });
   const episodeId = id.toString();
   const checkboxId = `select-episode-${id}`;
+  const isCurrent = usePlayer((state) =>
+    isSameTrack(state.track, { podcastId, episodeId }),
+  );
+  const isDownloaded = downloadState === DownloadState.Downloaded;
 
   return (
     <div
       style={style}
       className={cn(
-        'flex h-full gap-3 px-3 py-4 transition-colors hover:bg-muted/40 sm:px-4',
-        showBorder && 'border-b border-border/40',
-        selected && 'bg-primary/10 hover:bg-primary/15',
+        'flex items-center gap-2.5 overflow-hidden bg-surface px-4 py-3 transition-colors sm:gap-3.5 sm:py-3.5',
+        showBorder && 'border-b border-line',
+        selected && 'bg-brand-tint',
+        isCurrent && !selected && 'bg-surface-subtle',
       )}
     >
-      <div className="flex shrink-0 flex-col items-center gap-3 pt-0.5">
-        <label
-          htmlFor={checkboxId}
-          className="flex h-11 w-11 cursor-pointer items-center justify-center"
-        >
-          <Checkbox
-            id={checkboxId}
-            checked={selected}
-            onCheckedChange={() => onToggleSelected(id)}
-            aria-label={`Select ${title}`}
-            className="h-5 w-5"
-          />
-        </label>
-        <PlayEpisodeButton
-          track={{
-            podcastId,
-            podcastName,
-            episodeId,
-            title,
-            url: episodeUrl,
-            filename,
-            image: podcastImage,
-          }}
+      <label
+        htmlFor={checkboxId}
+        className="-mx-2.5 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center sm:-mx-3"
+      >
+        <input
+          id={checkboxId}
+          type="checkbox"
+          checked={selected}
+          onChange={() => onToggleSelected(id)}
+          aria-label={`Select ${title}`}
+          className="h-[22px] w-[22px] cursor-pointer accent-brand sm:h-5 sm:w-5"
         />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
-        <div className="flex flex-col gap-2">
-          <div
-            className={cn(
-              'font-mono text-xs tracking-wide text-muted-foreground',
-            )}
-          >
-            {metaParts.join(' · ')}
-          </div>
-          <div
-            className={cn('line-clamp-2 text-base font-semibold leading-snug')}
-          >
+      </label>
+      <PlayEpisodeButton
+        track={{
+          podcastId,
+          podcastName,
+          episodeId,
+          title,
+          url: episodeUrl,
+          filename,
+          image: podcastImage,
+        }}
+      />
+      <label
+        htmlFor={checkboxId}
+        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-[3px] sm:gap-1"
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-[15px] font-semibold leading-snug text-ink">
             {title}
-          </div>
-          <div
-            className={cn(
-              'line-clamp-2 text-ellipsis text-sm text-muted-foreground',
-            )}
-            dangerouslySetInnerHTML={{ __html: cleanDescription }}
-          />
-        </div>
-        <div className={cn('flex justify-end')}>
-          <EpisodeDownloadButton
-            input={{
-              podcastId,
-              podcastName,
-              episodeId,
-              title,
-              url: episodeUrl,
-              filename,
-              sizeBytes: episode.sizeBytes,
-            }}
-            alreadyDownloaded={downloadState === DownloadState.Downloaded}
-            testId={`download-${id}`}
-          />
-        </div>
-      </div>
+          </span>
+          {isNew && !isDownloaded && (
+            <span className={cn(badge.new, 'hidden sm:inline-flex')}>NEW</span>
+          )}
+          {isDownloaded && (
+            <span className={cn(badge.downloaded, 'hidden sm:inline-flex')}>
+              DOWNLOADED
+            </span>
+          )}
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {isNew && !isDownloaded && (
+            <span className={cn(badge.new, 'px-[7px] text-[10px] sm:hidden')}>
+              NEW
+            </span>
+          )}
+          {isDownloaded && (
+            <span
+              className={cn(badge.downloaded, 'px-[7px] text-[10px] sm:hidden')}
+            >
+              DOWNLOADED
+            </span>
+          )}
+          <EpisodeMeta episode={episode} />
+        </span>
+        {isCurrent && <NowPlayingLine />}
+      </label>
+      <EpisodeDownloadButton
+        input={{
+          podcastId,
+          podcastName,
+          episodeId,
+          title,
+          url: episodeUrl,
+          filename,
+          sizeBytes: episode.sizeBytes,
+        }}
+        alreadyDownloaded={isDownloaded}
+        testId={`download-${id}`}
+      />
     </div>
   );
 };
 
 export const EpisodeSkeleton = () => (
-  <div className="flex flex-col gap-3 px-4 py-4">
-    <Skeleton className="h-3 w-24" />
-    <Skeleton className="h-5 w-full" />
-    <Skeleton className="h-4 w-5/6" />
-    <Skeleton className="h-4 w-3/4" />
-    <Skeleton className="h-9 w-36" />
+  <div className="flex items-center gap-3.5 border-b border-line px-4 py-3.5 last:border-b-0">
+    <Skeleton className="h-5 w-5 rounded" />
+    <Skeleton className="h-11 w-11 rounded-full" />
+    <div className="flex flex-1 flex-col gap-2">
+      <Skeleton className="h-4 w-3/4" />
+      <Skeleton className="h-3 w-1/2" />
+    </div>
+    <Skeleton className="h-10 w-11 rounded-full sm:w-28" />
   </div>
 );

@@ -1,10 +1,9 @@
 import { cn } from '@/lib/utils';
 import { CSSProperties } from 'react';
 import Link from 'next/link';
-import { Button } from '../ui/button';
 import React from 'react';
 import { FavouriteToggle } from './favouriteToggle';
-import { Image } from '@/components/ui/image';
+import { Artwork } from '@/components/library/artwork';
 
 type Props = {
   title: string;
@@ -20,30 +19,23 @@ export const Podcast = React.memo(
       <div
         style={style}
         className={cn(
-          `flex py-4 justify-center w-full items-center gap-4
-        ${showBorder && 'border-b border-muted-foreground pt-4'}`,
+          'flex w-full items-center gap-3.5 px-4',
+          showBorder && 'border-b border-line',
         )}
       >
-        <Image
-          src={image}
-          alt={title}
-          height={88}
-          width={88}
-          className="rounded-lg"
-        />
-        <div className="flex w-full h-full items-center justify-between">
-          <div className="line-clamp-1 m:line-clamp-2 text-left text-ellipsis">
-            <p className="hidden sm:block">{title}</p>
-          </div>
-          <div className="flex justify-end gap-4">
-            <Link
-              href={`/podcasts/v2/${JSON.stringify(id)}`}
-              aria-label={`Go to podcast ${title}`}
-            >
-              <Button variant="outline">View</Button>
-            </Link>
-            <FavouriteToggle id={id} />
-          </div>
+        <Artwork src={image} size={64} className="rounded-ds-md" />
+        <p className="line-clamp-2 min-w-0 flex-1 text-left font-semibold text-ink">
+          {title}
+        </p>
+        <div className="flex shrink-0 items-center gap-2">
+          <Link
+            href={`/podcasts/v2/${JSON.stringify(id)}`}
+            aria-label={`Go to podcast ${title}`}
+            className="inline-flex min-h-11 items-center rounded-full border border-line-strong bg-surface px-4 text-sm font-medium text-ink no-underline hover:bg-surface-subtle"
+          >
+            View
+          </Link>
+          <FavouriteToggle id={id} />
         </div>
       </div>
     );

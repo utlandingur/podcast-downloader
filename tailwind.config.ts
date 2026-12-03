@@ -73,7 +73,7 @@ export default {
   			float: 'var(--ds-shadow-float)',
   		},
   		maxWidth: {
-  			page: '1180px',
+  			page: '1240px',
   		},
   		borderRadius: {
   			'ds-sm': '10px',

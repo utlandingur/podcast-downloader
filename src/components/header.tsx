@@ -1,5 +1,9 @@
 'use client';
 import Link from 'next/link';
+import { Suspense } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { cn } from '@/lib/utils';
+import { PodcastSearchBar } from './podcastSearchBar';
 import { Coffee, LogOut } from 'lucide-react';
 import { signOut, useSession } from '@/lib/authClient';
 import { BUY_ME_A_COFFEE_URL } from '@/lib/supporters';
@@ -9,19 +13,49 @@ import { LogoLink } from './logoMark';
 const navLink =
   'inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[15px] text-ink-muted no-underline hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand';
 
+const HeaderSearch = ({ q }: { q: string }) => (
+  <PodcastSearchBar
+    key={q}
+    size="md"
+    showButton={false}
+    placeholder="Search or paste a link"
+    initialValue={q}
+  />
+);
+
+// On /search the box shows the current query.
+const HeaderSearchWithQuery = () => {
+  const params = useSearchParams();
+  const pathname = usePathname();
+  return <HeaderSearch q={pathname === '/search' ? (params?.get('q') ?? '') : ''} />;
+};
+
 export const Header = () => {
   const { data: session, status } = useSession();
+  const pathname = usePathname() ?? '/';
+  const isHome = pathname === '/';
+  // On phones the podcast page's dark show header has its own top bar.
+  const isPodcast = pathname.startsWith('/podcasts');
   const user = session?.user;
   const initial = (user?.name ?? user?.email ?? '?').trim().charAt(0).toUpperCase();
 
   return (
-    <header className="border-b border-line bg-surface">
+    <header className={cn('border-b border-line bg-surface', isPodcast && 'hidden sm:block')}>
       <nav
         aria-label="Main"
-        className="mx-auto flex max-w-page flex-wrap items-center justify-between gap-4 px-6 py-3.5"
+        className="mx-auto flex max-w-page items-center justify-between gap-3 px-4 py-3 sm:px-6"
       >
-        <LogoLink />
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex min-w-0 items-center gap-4">
+          <LogoLink />
+          {!isHome && (
+            <div className="hidden w-[420px] md:block">
+              <Suspense fallback={<HeaderSearch q="" />}>
+                <HeaderSearchWithQuery />
+              </Suspense>
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-1">
           <Link href="/how-it-works" className={`${navLink} hidden sm:inline-flex`}>
             Guides
           </Link>
@@ -33,9 +67,10 @@ export const Header = () => {
             target="_blank"
             rel="noopener noreferrer"
             className={navLink}
+            aria-label="Support PodcastToMp3 with a coffee"
           >
             <Coffee aria-hidden="true" className="h-[18px] w-[18px] fill-coffee text-ink" />
-            Support
+            <span className="hidden sm:inline">Support</span>
           </a>
           {status === 'loading' ? (
             <span className="ml-2 h-9 w-9" aria-hidden="true" />
@@ -69,7 +104,12 @@ export const Header = () => {
               trigger={
                 <button
                   type="button"
-                  className="ml-2 inline-flex min-h-11 items-center rounded-full bg-inverse px-[18px] text-[15px] font-medium text-on-inverse"
+                  className={cn(
+                    'ml-2 inline-flex min-h-11 items-center rounded-full px-[18px] text-[15px]',
+                    isHome
+                      ? 'bg-inverse font-medium text-on-inverse'
+                      : 'border border-line-strong bg-surface font-semibold text-ink hover:bg-surface-subtle',
+                  )}
                 >
                   Sign in
                 </button>

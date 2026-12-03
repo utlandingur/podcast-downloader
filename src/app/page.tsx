@@ -1,13 +1,12 @@
-import { geistSans, geistMono } from './fonts';
 import type { Metadata } from 'next';
 import { HowItWorks } from '@/components/howItWorks';
 import { RecentlyOpened } from '@/components/recentlyOpened';
 import { TrendingPodcasts } from '@/components/trendingPodcasts';
 import { Support } from '@/components/support';
 import { FAQ } from '@/components/faq';
-import { Features } from '@/components/features';
 import { Hero } from '@/components/hero/hero';
-import { Reveal } from '@/components/reveal';
+import { FormatSection } from '@/components/home/formatSection';
+import { Guides } from '@/components/home/guides';
 
 export const dynamic = 'force-static';
 // Trending podcasts refresh hourly.
@@ -59,26 +58,15 @@ export const metadata: Metadata = {
 
 export default async function Home() {
   return (
-    <main
-      className={`flex flex-col gap-24 pb-16 ${geistSans.variable} ${geistMono.variable} antialiased w-dvw h-full items-center justify-center sm:justify-center text-center`}
-    >
-      <Reveal className="w-full" delayMs={0}>
-        <Hero />
-      </Reveal>
+    <main className="flex w-full flex-col bg-surface text-ink">
+      <Hero />
       <RecentlyOpened />
       <TrendingPodcasts />
-      <Reveal className="w-full" delayMs={120}>
-        <HowItWorks />
-      </Reveal>
-      <Reveal className="w-full" delayMs={180}>
-        <Support />
-      </Reveal>
-      <Reveal className="w-full" delayMs={240}>
-        <Features />
-      </Reveal>
-      <Reveal className="w-full" delayMs={300}>
-        <FAQ />
-      </Reveal>
+      <HowItWorks />
+      <Support />
+      <FormatSection />
+      <Guides />
+      <FAQ />
     </main>
   );
 }

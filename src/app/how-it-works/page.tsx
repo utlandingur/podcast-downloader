@@ -1,9 +1,14 @@
-import { PodcastSearchBar } from "@/components/podcastSearchBar";
-
+import Link from "next/link";
 import { Suspense } from "react";
 
-import { geistMono, geistSans } from "../fonts";
-import { cn } from "@/lib/utils";
+import { PodcastSearchBar } from "@/components/podcastSearchBar";
+import {
+  GuideCallout,
+  GuideLayout,
+  GuideSection,
+  GuideStep,
+  GuideSteps,
+} from "@/components/guide/guide";
 
 import type { Metadata } from "next";
 
@@ -50,83 +55,110 @@ export const metadata: Metadata = {
 
 export default async function HowItWorksPage() {
   return (
-    <main
-      className={`flex flex-col ${geistSans.variable} ${geistMono.variable} antialiased w-dvw h-full  items-center justify-start sm:justify-center p-8 sm:px-4 text-center`}
+    <GuideLayout
+      href="/how-it-works"
+      tag="Guide · 2 min read"
+      title="How to download a podcast as an MP3"
+      lede={
+        <p>
+          Search for your favourite podcast, select an episode, and download it
+          directly as an MP3 file. It&apos;s free, needs no sign-up, and works
+          with most devices and MP3 players.
+        </p>
+      }
     >
-      <div
-        className={cn("max-w-[600px] flex flex-col gap-8 p-4 sm:px-4 w-full")}
-      >
-        <h1>Search for a podcast to download</h1>
-        <Suspense fallback={<div>Loading...</div>}>
-          <div className={cn("p-4")}>
-            <PodcastSearchBar />
-          </div>
-        </Suspense>
-
-        <div className={cn("flex flex-col gap-8")}>
-          <section id="faq" className={cn("m-y-2 flex flex-col gap-2")}>
-            <h2>FAQs</h2>
-            <div className={cn("flex flex-col gap-8")}>
-              <div>
-                <h3>How do I download a podcast as an MP3?</h3>
-                <p>
-                  Simply search for your favorite podcast in the search bar
-                  above, select an episode, and download it directly as an MP3
-                  file. The process is seamless, straightforward, and compatible
-                  with most devices.
-                </p>
-              </div>
-              <div>
-                <h3>What happens if there is an error while downloading?</h3>
-                <p>
-                  If there is an issue, the episode will open in a new browser
-                  tab. Just click the ellipsis menu in the player and hit
-                  &quot;Download&quot; to save the file.
-                </p>
-              </div>
-              <div>
-                <h3>Is PodcastToMp3.com free?</h3>
-                <p>
-                  Yes, our service is completely free to use! No hidden fees or
-                  subscriptions required.
-                </p>
-              </div>
-              <div>
-                <h3>Do you host podcast files on your servers?</h3>
-                <p>
-                  No, we don’t host or serve any files. Downloads are
-                  facilitated directly from the original podcast source for a
-                  reliable and secure experience.
-                </p>
-              </div>
+      <GuideSteps>
+        <GuideStep number={1} title="Search for a podcast">
+          <p>
+            Type the show&apos;s name below, or paste its Apple Podcasts or
+            Spotify link.
+          </p>
+          <Suspense fallback={<div className="h-12" />}>
+            <div className="max-w-[520px]">
+              <PodcastSearchBar showButton />
             </div>
-          </section>
+          </Suspense>
+        </GuideStep>
+        <GuideStep number={2} title="Pick your episodes and download">
+          <p>
+            Open the show and tap <strong>Download</strong> next to an
+            episode, or tick several and download them together. Files come
+            straight from the original podcast source.
+          </p>
+        </GuideStep>
+        <GuideStep number={3} title="If an episode opens in a new tab">
+          <p>
+            Some publishers don&apos;t let pages save files directly, so the
+            episode opens in a new browser tab instead. Click the ellipsis
+            menu in the player there and hit <strong>Download</strong> to
+            save the file.
+          </p>
+        </GuideStep>
+      </GuideSteps>
 
-          <section id="benefits" className={cn("m-y-2 flex flex-col ")}>
-            <h2>Why Use PodcastToMp3.com?</h2>
-            <ul className={cn("flex flex-col gap-4 pt-4")}>
-              <li>Fast and easy-to-use platform for downloading podcasts.</li>
-              <li>
-                Download podcasts to your waterproof headphones for swimming or
-                exercise.
-              </li>
-              <li>
-                Enjoy episodes offline during long flights, road trips,
-                commuting or workouts.
-              </li>
-              <li>
-                Direct downloads from the original podcast source ensure
-                security and reliability.
-              </li>
-              <li>
-                Compatible with all devices and MP3 players, including older
-                ones.
-              </li>
-              <li>No need to sign up or install any software.</li>
-            </ul>
-          </section>
-        </div>
-      </div>
-    </main>
+      <GuideCallout
+        variant="note"
+        title="Moving files to an MP3 player or Shokz headphones?"
+      >
+        Download them to your computer first, then copy them across. See{" "}
+        <Link href="/blog/shokz-openswim" className="text-brand-strong">
+          Put podcasts on Shokz OpenSwim headphones
+        </Link>
+        .
+      </GuideCallout>
+
+      <GuideSection id="faq" title="FAQs">
+        <dl className="flex flex-col divide-y divide-line rounded-ds-lg border border-line">
+          {faqs.map((faq) => (
+            <div key={faq.q} className="flex flex-col gap-1.5 p-5">
+              <dt className="font-semibold text-ink">{faq.q}</dt>
+              <dd>{faq.a}</dd>
+            </div>
+          ))}
+        </dl>
+      </GuideSection>
+
+      <GuideSection id="benefits" title="Why use PodcastToMp3?">
+        <ul className="flex flex-col gap-2.5">
+          {benefits.map((benefit) => (
+            <li key={benefit} className="flex gap-2.5">
+              <span
+                aria-hidden="true"
+                className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand"
+              />
+              {benefit}
+            </li>
+          ))}
+        </ul>
+      </GuideSection>
+    </GuideLayout>
   );
 }
+
+const faqs = [
+  {
+    q: "How do I download a podcast as an MP3?",
+    a: "Search for your favourite podcast in the search bar above, select an episode, and download it directly as an MP3 file. It works with most devices.",
+  },
+  {
+    q: "What happens if there is an error while downloading?",
+    a: "If there is an issue, the episode will open in a new browser tab. Just click the ellipsis menu in the player and hit “Download” to save the file.",
+  },
+  {
+    q: "Is PodcastToMp3.com free?",
+    a: "Yes, it’s completely free to use. No hidden fees or subscriptions required.",
+  },
+  {
+    q: "Do you host podcast files on your servers?",
+    a: "No, we don’t host or serve any files. Downloads come directly from the original podcast source.",
+  },
+];
+
+const benefits = [
+  "Fast and easy-to-use platform for downloading podcasts.",
+  "Download podcasts to your waterproof headphones for swimming or exercise.",
+  "Enjoy episodes offline during long flights, road trips, commuting or workouts.",
+  "Direct downloads from the original podcast source ensure security and reliability.",
+  "Compatible with all devices and MP3 players, including older ones.",
+  "No need to sign up or install any software.",
+];

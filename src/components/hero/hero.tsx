@@ -1,65 +1,54 @@
-import { Badge } from '@/components/ui/badge';
-import { SUPPORTER_COUNT_LABEL } from '@/lib/supporters';
+import Link from 'next/link';
 import { PodcastSearchBar } from '../podcastSearchBar';
-import { CanScrollIcon } from './canScrollIcon';
-import { DesktopDownloadButton } from './desktopDownloadButton';
+
+// Real search terms rather than made-up show names, so every chip lands on a
+// results page with something in it.
+const EXAMPLES = ['history', 'science', 'true crime', 'comedy'];
+
+const searchHref = (term: string) =>
+  `/search?${new URLSearchParams({ q: term }).toString()}`;
 
 export function Hero() {
   return (
-    <section className="relative w-full min-h-[calc(100vh-56px)] flex items-center">
-      <div className="absolute inset-0 -z-10 overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(59,130,246,0.18),_transparent_55%)]" />
-        <div className="absolute -top-24 right-0 h-72 w-72 rounded-full bg-primary/15 blur-3xl" />
-        <div className="absolute bottom-0 left-0 h-80 w-80 rounded-full bg-sky-500/10 blur-3xl" />
-      </div>
+    <section className="w-full border-b border-line bg-surface-subtle">
+      <div className="mx-auto flex max-w-[860px] flex-col items-center gap-5 px-4 pb-12 pt-10 sm:gap-[22px] sm:px-6 text-center sm:pb-[72px] sm:pt-[88px]">
+        <span className="inline-flex items-center rounded-full border border-brand-tint-border bg-brand-tint px-3 py-1.5 text-xs font-medium text-brand-strong sm:px-3.5 sm:text-[13px]">
+          Free and open source · No ads or tracking
+          <span className="hidden sm:inline">&nbsp;· No account needed</span>
+        </span>
+        <h1 className="text-[clamp(38px,6vw,64px)] font-bold leading-[1.05] tracking-[-0.03em] text-ink">
+          The easy way to download <br className="hidden sm:inline" />
+          podcast MP3s
+        </h1>
+        <p className="max-w-[600px] text-[17px] leading-normal text-ink-muted sm:text-[19px]">
+          Search any show, or paste an Apple Podcasts, Spotify or RSS link. Save
+          single episodes or bulk download whole seasons for offline listening.
+          No paywalls, no paid tier. Just downloads.
+        </p>
 
-      <div className="flex w-full items-center py-16 sm:py-20 justify-center">
-        <div className="flex w-full max-w-4xl flex-col items-center gap-8 text-center">
-          <div className="flex flex-col items-center gap-4">
-            <Badge
-              variant="secondary"
-              className="rounded-full px-4 py-1 text-xs uppercase tracking-[0.2em]"
-            >
-              Loved by {SUPPORTER_COUNT_LABEL} supporters
-            </Badge>
-            <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl md:text-6xl lg:text-7xl">
-              The easy way to download podcast MP3s
-            </h1>
-            <p className="max-w-2xl text-base text-muted-foreground sm:text-lg">
-              Search any show, save single episodes, or bulk download full
-              seasons for offline listening. No paywalls. No fluff. Just
-              downloads.
-            </p>
-          </div>
-          <div className="w-full max-w-2xl px-2">
-            <PodcastSearchBar
-              autoFocus={true}
-              showButton
-              width="w-full"
-              inputClassName="h-12 sm:h-14 rounded-full bg-background/80 shadow-md focus-visible:ring-2 py-0 md:text-2xl"
-              buttonClassName="h-12 sm:h-14 rounded-full px-6 sm:text-lg"
-            />
-          </div>
+        <div className="mt-2 w-full max-w-[720px]">
+          <PodcastSearchBar
+            autoFocus
+            showButton
+            size="lg"
+            width="w-full"
+            placeholder="Podcast name, or paste an Apple / Spotify / RSS link"
+          />
+        </div>
 
-          <DesktopDownloadButton />
-
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <Badge
-              variant="outline"
-              className="px-4 py-2 text-sm font-medium backdrop-blur"
+        <div className="flex flex-wrap items-center justify-center gap-1.5 text-sm text-ink-muted sm:gap-2">
+          <span>Try:</span>
+          {EXAMPLES.map((term) => (
+            <Link
+              key={term}
+              href={searchHref(term)}
+              className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-3 text-sm sm:px-3.5 text-ink no-underline hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
             >
-              No ads or tracking
-            </Badge>
-            <Badge
-              variant="outline"
-              className="px-4 py-2 text-sm font-medium backdrop-blur"
-            >
-              Completely free and open source
-            </Badge>
-          </div>
+              {term}
+            </Link>
+          ))}
         </div>
       </div>
-      <CanScrollIcon />
     </section>
   );
 }
