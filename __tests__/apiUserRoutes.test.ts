@@ -5,10 +5,12 @@ import { NextRequest } from 'next/server';
 import { GET as getUserRoute } from '../src/app/api/user/route';
 import { POST as postFavouriteRoute } from '../src/app/api/user/favourite/route';
 import { POST as postDownloadedRoute } from '../src/app/api/user/downloaded/route';
+import { POST as postSeenRoute } from '../src/app/api/user/seen/route';
 import { getOptionalSession } from '../src/lib/optionalSession';
 import {
   addDownloadedEpisode,
   findOrCreateUser,
+  markPodcastSeen,
   toggleFavouritePodcast,
 } from '../src/serverActions/userActions';
 
@@ -20,6 +22,7 @@ jest.mock('../src/serverActions/userActions', () => ({
   findOrCreateUser: jest.fn(),
   toggleFavouritePodcast: jest.fn(),
   addDownloadedEpisode: jest.fn(),
+  markPodcastSeen: jest.fn(),
 }));
 
 const mockedGetOptionalSession = getOptionalSession as jest.Mock;
@@ -103,5 +106,21 @@ describe('api/user routes', () => {
     await expect(response.json()).resolves.toEqual({ user: null });
     expect(mockedFindOrCreateUser).not.toHaveBeenCalled();
     expect(mockedAddDownloadedEpisode).not.toHaveBeenCalled();
+  });
+  test('POST /api/user/seen validates and marks the podcast seen', async () => {
+    mockedGetOptionalSession.mockResolvedValue({ user: { email: 'u@test.com' } });
+    const bad = await postSeenRoute(postReq('http://localhost/api/user/seen', {}));
+    expect(bad.status).toBe(400);
+
+    mockedFindOrCreateUser.mockResolvedValueOnce({ email: 'u@test.com', info: [] });
+    (markPodcastSeen as jest.Mock).mockResolvedValueOnce({ email: 'u@test.com', info: [] });
+    const ok = await postSeenRoute(
+      postReq('http://localhost/api/user/seen', { podcastId: '42' }),
+    );
+    expect(ok.status).toBe(200);
+    expect(markPodcastSeen).toHaveBeenCalledWith(
+      { email: 'u@test.com', info: [] },
+      '42',
+    );
   });
 });

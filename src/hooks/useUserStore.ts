@@ -4,6 +4,7 @@ import { getFavouriteIds } from '@/lib/getFavouriteIds';
 import type { PlainUserType } from '@/models/user';
 import {
   addDownloadedEpisodeApi,
+  markPodcastSeenApi,
   toggleFavouritePodcastApi,
 } from '@/lib/api/user';
 import { create } from 'zustand';
@@ -17,7 +18,12 @@ type UserState = {
 type UserStateActions = {
   syncUser: (email: string | null) => Promise<void>;
   getFavouriteIds: () => string[];
-  addDownloadedEpisode: (podcastId: string, episodeId: string) => Promise<void>;
+  addDownloadedEpisode: (
+    podcastId: string,
+    episodeId: string,
+    title?: string,
+  ) => Promise<void>;
+  markPodcastSeen: (podcastId: string) => Promise<void>;
   toggleFavouritePodcast: (
     podcastId: string,
     favourited: boolean,
@@ -56,12 +62,25 @@ export const useUserStore = create<UserState & UserStateActions>(
       }
       return getFavouriteIds(user);
     },
-    addDownloadedEpisode: async (podcastId: string, episodeId: string) => {
+    addDownloadedEpisode: async (
+      podcastId: string,
+      episodeId: string,
+      title?: string,
+    ) => {
       const user = get().user;
       if (user) {
-        const updatedUser = await addDownloadedEpisodeApi(podcastId, episodeId);
+        const updatedUser = await addDownloadedEpisodeApi(
+          podcastId,
+          episodeId,
+          title,
+        );
         if (updatedUser) set({ user: updatedUser });
       }
+    },
+    markPodcastSeen: async (podcastId: string) => {
+      if (!get().user) return;
+      const updatedUser = await markPodcastSeenApi(podcastId);
+      if (updatedUser) set({ user: updatedUser });
     },
     toggleFavouritePodcast: async (podcastId: string, favourited: boolean) => {
       const user = get().user;

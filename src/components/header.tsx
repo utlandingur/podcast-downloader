@@ -59,7 +59,7 @@ const ButtonsToRender = ({ status, loggedIn }: { status: SessionContextValue["st
             <Spacer />
             <SupportLink />
             <Spacer />
-            <Link href={'/profile'}>
+            <Link href={'/profile'} aria-label="Your library">
               <Button variant="ghost" className="rounded-full" size="icon">
                 <User />
               </Button>

@@ -73,7 +73,7 @@ const runItem = async (item: QueueItem) => {
   switch (result) {
     case DownloadState.Downloaded:
       state.finish(item.key, 'done');
-      void markEpisodeDownloaded(item.podcastId, item.episodeId);
+      void markEpisodeDownloaded(item.podcastId, item.episodeId, item.title);
       return;
     case DownloadState.downloadedInNewTab:
     case DownloadState.DownloadOnDesktop:

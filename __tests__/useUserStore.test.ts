@@ -86,7 +86,7 @@ describe('useUserStore', () => {
       await result.current.addDownloadedEpisode('pod-1', 'ep-1');
     });
 
-    expect(addDownloadedEpisodeApi).toHaveBeenCalledWith('pod-1', 'ep-1');
+    expect(addDownloadedEpisodeApi).toHaveBeenCalledWith('pod-1', 'ep-1', undefined);
     expect(result.current.user).toEqual(updatedUser);
   });
 

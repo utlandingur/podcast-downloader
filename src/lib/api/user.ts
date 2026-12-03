@@ -21,10 +21,12 @@ export const getCurrentUser = async () => {
 export const addDownloadedEpisodeApi = async (
   podcastId: string,
   episodeId: string,
+  title?: string,
 ) => {
   const res = await apiPost<UserResponse>('/api/user/downloaded', {
     podcastId,
     episodeId,
+    title,
   });
   return extractUser(res);
 };
@@ -37,5 +39,10 @@ export const toggleFavouritePodcastApi = async (
     podcastId,
     favourited,
   });
+  return extractUser(res);
+};
+
+export const markPodcastSeenApi = async (podcastId: string) => {
+  const res = await apiPost<UserResponse>('/api/user/seen', { podcastId });
   return extractUser(res);
 };

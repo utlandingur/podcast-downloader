@@ -4,7 +4,10 @@ import {
   findOrCreateUser,
   toggleFavouritePodcast,
   addDownloadedEpisode,
+  markPodcastSeen,
 } from "@/serverActions/userActions";
+
+const HISTORY_LIMIT = 50; // mirrors userActions
 
 describe("User Functions", () => {
   beforeAll(async () => {
@@ -97,5 +100,35 @@ describe("User Functions", () => {
     expect(result.info).toHaveLength(1);
     expect(result.info[0].favourited).toBe(true);
     expect(result.info[0].downloaded_episodes).toEqual(["e1"]);
+  });
+  test("addDownloadedEpisode records history, capped and deduped in the set", async () => {
+    let user = await findOrCreateUser("hist");
+    await Promise.all([
+      addDownloadedEpisode(user, "p", "e1", "One"),
+      addDownloadedEpisode(user, "p", "e1", "One"),
+      addDownloadedEpisode(user, "p", "e2", "Two"),
+    ]);
+    user = await findOrCreateUser("hist");
+    expect(user.info).toHaveLength(1);
+    expect([...user.info[0].downloaded_episodes].sort()).toEqual(["e1", "e2"]);
+    expect(user.info[0].history).toHaveLength(3);
+
+    for (let i = 0; i < HISTORY_LIMIT + 5; i += 1) {
+      user = await addDownloadedEpisode(user, "p", `x${i}`, `X${i}`);
+    }
+    expect(user.info[0].history).toHaveLength(HISTORY_LIMIT);
+    expect(user.info[0].history?.at(-1)?.episode_id).toBe(`x${HISTORY_LIMIT + 4}`);
+  });
+
+  test("markPodcastSeen sets last_seen_at and keeps other state", async () => {
+    let user = await findOrCreateUser("seen");
+    user = await toggleFavouritePodcast(user, "p", true);
+    const at = new Date("2026-12-03T10:00:00Z");
+    user = await markPodcastSeen(user, "p", at);
+    expect(user.info[0].favourited).toBe(true);
+    expect(new Date(user.info[0].last_seen_at as unknown as string).toISOString()).toBe(at.toISOString());
+
+    user = await markPodcastSeen(user, "new-podcast", at);
+    expect(user.info).toHaveLength(2);
   });
 });
