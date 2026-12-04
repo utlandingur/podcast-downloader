@@ -1,5 +1,5 @@
 import { lookupTrendingPodcasts } from '@/serverActions/lookupTrendingPodcasts';
-import { PodcastTile } from './podcastTile';
+import { PodcastCard, podcastCardGrid } from './podcastCard';
 
 export async function TrendingPodcasts() {
   const trending = await lookupTrendingPodcasts(12);
@@ -23,10 +23,10 @@ export async function TrendingPodcasts() {
           From Podcast Index
         </a>
       </div>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] sm:gap-5">
+      <ul className={podcastCardGrid}>
         {trending.map((podcast) => (
-          <li key={podcast.id}>
-            <PodcastTile
+          <li key={podcast.id} className="min-w-0">
+            <PodcastCard
               id={podcast.id}
               title={podcast.title}
               image={podcast.image}

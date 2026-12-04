@@ -51,25 +51,34 @@ describe('useEpisodesView.electron', () => {
     }));
   });
 
-  test('loads one page and reports the total across pages', async () => {
+  test('loads one page, reports the total, and loads more onto the list', async () => {
+    mockGetEpisodePage.mockImplementation(async (_id, query) => ({
+      items: [episode(query.page * 10 + 1), episode(query.page * 10 + 2)],
+      total: 120,
+      page: query.page,
+      perPage: query.perPage,
+      capped: false,
+    }));
     const { result } = renderHook(() => useEpisodesView('p1', 120), { wrapper });
     await waitFor(() => expect(result.current.episodesToDisplay).toHaveLength(2));
     expect(result.current.total).toBe(120);
-    expect(result.current.totalPages).toBe(3);
+    expect(result.current.hasMore).toBe(true);
     expect(mockGetEpisodePage).toHaveBeenCalledWith(
       'p1',
       expect.objectContaining({ page: 1, perPage: 50, sort: 'newest' }),
       120,
     );
 
-    act(() => result.current.setPage(2));
-    await waitFor(() =>
-      expect(mockGetEpisodePage).toHaveBeenLastCalledWith(
-        'p1',
-        expect.objectContaining({ page: 2 }),
-        120,
-      ),
+    act(() => result.current.loadMore());
+    await waitFor(() => expect(result.current.episodesToDisplay).toHaveLength(4));
+    expect(mockGetEpisodePage).toHaveBeenLastCalledWith(
+      'p1',
+      expect.objectContaining({ page: 2 }),
+      120,
     );
+    expect(result.current.episodesToDisplay.map(({ episode }) => episode.id)).toEqual([
+      11, 12, 21, 22,
+    ]);
   });
 
   test('marks episodes downloaded in this browser, and can hide them', async () => {

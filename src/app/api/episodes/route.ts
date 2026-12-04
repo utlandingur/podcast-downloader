@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
     console.error('Error fetching episodes', error);
     return NextResponse.json(
       { error: 'Failed to fetch episodes' },
-      { status: 500 },
+      { status: 502, headers: { 'Cache-Control': 'no-store' } },
     );
   }
 }

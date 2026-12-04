@@ -4,24 +4,28 @@ import { test, expect } from '@playwright/test';
 const checkbox = (page: import('@playwright/test').Page, n: number) =>
   page.getByRole('checkbox', { name: `Select Long Episode ${n}`, exact: true });
 
-test('episodes come a page at a time, with the total shown', async ({ page }) => {
+test('episodes load 50 at a time, with the total shown', async ({ page }) => {
   await page.goto('/podcasts/v2/456');
   const episodes = page.getByRole('region', { name: 'Episodes' });
 
-  await expect(episodes.getByText('Showing 1–50 of 120').first()).toBeAttached();
+  await expect(episodes.getByText('Showing 50 of 120').first()).toBeAttached();
   await expect(checkbox(page, 120)).toBeVisible();
   await expect(checkbox(page, 70)).toHaveCount(0);
 
-  const pager = page.getByRole('navigation', { name: 'Episode pages' });
-  await pager.getByRole('button', { name: /Next/ }).click();
+  await episodes.getByRole('button', { name: 'Load 50 more' }).click();
   await expect(checkbox(page, 70)).toBeVisible();
-  await expect(checkbox(page, 120)).toHaveCount(0);
-  await expect(pager.getByText('Page 2 of 3')).toBeVisible();
+  await expect(checkbox(page, 120)).toBeVisible();
+  await expect(episodes.getByText('Showing 100 of 120').first()).toBeAttached();
 
-  // Oldest first starts again from page 1.
-  await page.getByRole('button', { name: 'Oldest' }).click();
+  await episodes.getByRole('button', { name: 'Load 20 more' }).click();
   await expect(checkbox(page, 1)).toBeVisible();
-  await expect(pager.getByText('Page 1 of 3')).toBeVisible();
+  await expect(episodes.getByText('120 episodes').first()).toBeAttached();
+  await expect(episodes.getByRole('button', { name: /^Load/ })).toHaveCount(0);
+
+  // Oldest first starts again with the first 50.
+  await page.getByRole('button', { name: 'Oldest' }).click();
+  await expect(checkbox(page, 51)).toHaveCount(0);
+  await expect(checkbox(page, 1)).toBeVisible();
 
   // Search runs on the server, across every page.
   await page.getByRole('searchbox', { name: 'Search episodes' }).fill('Episode 7');
@@ -29,7 +33,7 @@ test('episodes come a page at a time, with the total shown', async ({ page }) =>
     episodes.getByText(/21 matches for “Episode 7”/).first(),
   ).toBeAttached();
   await expect(checkbox(page, 77)).toBeVisible();
-  await expect(pager).toHaveCount(0);
+  await expect(episodes.getByRole('button', { name: /^Load/ })).toHaveCount(0);
 });
 
 test('shift-click selects and deselects a range', async ({ page }) => {
@@ -59,11 +63,23 @@ test('shift-click selects and deselects a range', async ({ page }) => {
   await expect(checkbox(page, 110)).toBeChecked();
   await expect(checkbox(page, 111)).toBeChecked();
 
-  // A selection survives changing page.
-  await page
-    .getByRole('navigation', { name: 'Episode pages' })
-    .getByRole('button', { name: /Next/ })
-    .click();
-  await checkbox(page, 70).click();
-  await expect(page.getByText('10 episodes selected')).toBeVisible();
+  // Loading more keeps the selection, and ranges reach the new rows.
+  await page.getByRole('button', { name: 'Load 50 more' }).click();
+  await checkbox(page, 70).click({ modifiers: ['Shift'] });
+  await expect(checkbox(page, 70)).toBeChecked();
+  await expect(checkbox(page, 90)).toBeChecked();
+  await expect(page.getByText('49 episodes selected')).toBeVisible();
+});
+
+test('on phones the search icon opens a search box in place', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/podcasts/v2/456');
+  await page.getByRole('button', { name: 'Search podcasts' }).click();
+  const box = page.getByRole('combobox', { name: 'Search podcasts' });
+  await expect(box).toBeFocused();
+  await expect(page).toHaveURL(/\/podcasts\/v2\/456$/);
+  await box.fill('planet');
+  await box.press('Enter');
+  await expect(page).toHaveURL(/\/search\?q=planet/);
+  await expect(page.getByRole('link', { name: /Planet Money/ })).toBeVisible();
 });

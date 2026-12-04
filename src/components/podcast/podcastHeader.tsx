@@ -2,7 +2,8 @@
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Heart, ListChecks, Lock, Rss, Search } from 'lucide-react';
+import { ArrowLeft, Heart, ListChecks, Lock, Rss, Search, X } from 'lucide-react';
+import { PodcastSearchBar } from '@/components/podcastSearchBar';
 import type { PodcastV2 } from '@/types/podcasts';
 import { useToggleFavourite } from '@/hooks/useToggleFavourite';
 import { LoginPortal } from '@/components/loginPortal';
@@ -43,7 +44,7 @@ const onArtButton =
 
 // Round translucent button in the phone top bar.
 const roundOnArt =
-  'inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.14] text-on-artwork transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
+  'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/[0.14] text-on-artwork transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
 
 /**
  * Show header: the artwork blurred as a backdrop under a full scrim, the crisp
@@ -60,6 +61,7 @@ export const PodcastHeader = ({
   );
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [artFailed, setArtFailed] = useState(!podcast.image);
   const [updated, setUpdated] = useState<string | null>(null);
 
@@ -153,6 +155,32 @@ export const PodcastHeader = ({
       />
       <div className="mx-auto flex max-w-page flex-col gap-4 px-4 pb-5 pt-3 sm:px-6 sm:pb-10 sm:pt-10">
         {/* Phones: the site header is hidden here, so this bar replaces it. */}
+        {searchOpen ? (
+          <div
+            className="flex items-center gap-2 sm:hidden"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setSearchOpen(false);
+            }}
+          >
+            <div className="min-w-0 flex-1">
+              <PodcastSearchBar
+                autoFocus
+                width="w-full"
+                size="md"
+                showButton={false}
+                placeholder="Search or paste a link"
+              />
+            </div>
+            <button
+              type="button"
+              aria-label="Close search"
+              className={roundOnArt}
+              onClick={() => setSearchOpen(false)}
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
         <div className="grid grid-cols-[44px_1fr_44px] items-center sm:hidden">
           <Link href="/" aria-label="Back" className={roundOnArt}>
             <ArrowLeft className="h-5 w-5" aria-hidden="true" />
@@ -163,10 +191,16 @@ export const PodcastHeader = ({
           >
             PodcastToMp3
           </Link>
-          <Link href="/search" aria-label="Search podcasts" className={roundOnArt}>
+          <button
+            type="button"
+            aria-label="Search podcasts"
+            className={roundOnArt}
+            onClick={() => setSearchOpen(true)}
+          >
             <Search className="h-5 w-5" aria-hidden="true" />
-          </Link>
+          </button>
         </div>
+        )}
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-end gap-x-3.5 gap-y-4 sm:gap-x-7">
           <div className="sm:row-span-2 sm:self-center">
             {officialUrl ? (

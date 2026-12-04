@@ -10,8 +10,6 @@ import { QueuePanel } from '@/components/downloads/downloadsDock';
 import { chip, pill } from '@/components/podcast/styles';
 import type { EpisodeListItem, ToggleSelected } from '@/components/episodeList/episode';
 import type { PodcastEpisodeV2 } from '@/types/podcasts';
-import { Pagination } from '@/components/pagination';
-import { getPageRange } from '@/lib/pagination';
 import { PODCAST_INDEX_MAX } from '@/lib/episodePaging';
 import { useDownloadQueue, type QueueInput } from '@/lib/downloadQueue/store';
 import { SelectionBar, hasAcceptedBulkTerms, acceptBulkTerms } from './selectionBar';
@@ -72,15 +70,16 @@ export const EpisodesView = ({
     isLoading,
     isFetching,
     isError,
-    page,
-    setPage,
     perPage,
     total,
-    totalPages,
     capped,
+    hasMore,
+    loadMore,
+    isLoadingMore,
+    loadMoreFailed,
+    retry,
     fetchEpisodes,
   } = useEpisodesView(podcastId, episodeCount);
-  const listTopRef = useRef<HTMLElement>(null);
 
   const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
   const maxBulkCount = Math.min(BULK_DOWNLOAD_MAX, total);
@@ -114,11 +113,11 @@ export const EpisodesView = ({
   }, []);
 
   // Shift-click ticks (or unticks) every row between the last click and this
-  // one, on this page, matching the clicked row's new state.
+  // one, matching the clicked row's new state.
   const anchorRef = useRef<number | null>(null);
   useEffect(() => {
     anchorRef.current = null;
-  }, [page, podcastId]);
+  }, [podcastId]);
   const toggleSelected = useCallback<ToggleSelected>(
     (id, { range }) => {
       const rows = episodesToDisplay.map(({ episode }) => episode);
@@ -270,16 +269,11 @@ export const EpisodesView = ({
     }
   };
 
-  const goToPage = (next: number) => {
-    setPage(next);
-    const top = listTopRef.current?.getBoundingClientRect().top ?? 0;
-    if (top < 0) listTopRef.current?.scrollIntoView({ block: 'start' });
-  };
-
   const trimmedSearch = searchTerm.trim();
-  const range = getPageRange(page, perPage, total);
-  const pageSpan =
-    totalPages > 1 ? `${range.from}–${range.to} of ${total.toLocaleString('en-GB')}` : null;
+  const shown = episodesToDisplay.length;
+  const pageSpan = hasMore
+    ? `${shown.toLocaleString('en-GB')} of ${total.toLocaleString('en-GB')}`
+    : null;
   const countLabel = isLoading
     ? 'Loading episodes…'
     : trimmedSearch
@@ -310,9 +304,8 @@ export const EpisodesView = ({
       {renderHeader?.({ newCount: newIds.size, selectNew })}
       <div className="mx-auto grid w-full max-w-page gap-7 px-4 pb-28 pt-3.5 sm:px-6 sm:pt-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <section
-          ref={listTopRef}
           aria-label="Episodes"
-          className="flex min-w-0 scroll-mt-4 flex-col gap-3.5"
+          className="flex min-w-0 flex-col gap-3.5"
         >
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative flex-[1_1_220px]">
@@ -384,8 +377,8 @@ export const EpisodesView = ({
               onClick={selectAllShown}
               disabled={isLoading || episodesToDisplay.length === 0}
             >
-              <span className="sm:hidden">{totalPages > 1 ? "Select page" : "Select all"}</span>
-              <span className="hidden sm:inline">{totalPages > 1 ? "This page" : "All shown"}</span>
+              <span className="sm:hidden">{hasMore ? 'Select shown' : 'Select all'}</span>
+              <span className="hidden sm:inline">All shown</span>
             </button>
             {newIds.size > 0 && (
               <button type="button" className={cn(chip, 'hidden sm:inline-flex')} onClick={selectNew}>
@@ -547,8 +540,15 @@ export const EpisodesView = ({
                 Couldn&apos;t load episodes
               </p>
               <p className="m-0 text-sm text-ink-muted">
-                Check your connection, then reload the page.
+                The episode list didn&apos;t load. A second try usually works.
               </p>
+              <button
+                type="button"
+                className={cn(chip, 'mt-1.5 min-h-10 px-4')}
+                onClick={retry}
+              >
+                Try again
+              </button>
             </div>
           ) : isLoading === false && !episodesToDisplay.length ? (
             <div className="flex flex-col items-center gap-2 rounded-ds-lg border border-dashed border-line-strong px-6 py-9 text-center">
@@ -608,15 +608,24 @@ export const EpisodesView = ({
                   onToggleSelected={toggleSelected}
                   isFetching={isFetching}
                 />
-                <Pagination
-                  className="mt-2"
-                  currentPage={page}
-                  totalPages={totalPages}
-                  onPageChange={goToPage}
-                  label="Episode pages"
-                  summary={`Page ${page} of ${totalPages}`}
-                />
-                {cappedNote && page === totalPages && (
+                {loadMoreFailed && !isLoadingMore && (
+                  <p role="alert" className="m-0 text-center text-sm text-danger">
+                    Couldn&apos;t load more episodes. Try again.
+                  </p>
+                )}
+                {hasMore && (
+                  <button
+                    type="button"
+                    onClick={loadMore}
+                    disabled={isLoadingMore}
+                    className={cn(pill.secondary, 'mx-auto mt-2 min-w-[200px] justify-center')}
+                  >
+                    {isLoadingMore
+                      ? 'Loading…'
+                      : `Load ${Math.min(perPage, total - shown)} more`}
+                  </button>
+                )}
+                {cappedNote && !hasMore && (
                   <p className="text-center text-[13px] text-ink-muted">{cappedNote}</p>
                 )}
               </>

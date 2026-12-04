@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { AlertTriangle, SearchX } from 'lucide-react';
+import { AlertTriangle, ChevronRight, SearchX } from 'lucide-react';
 import { PodcastSearchBar } from '@/components/podcastSearchBar';
-import { PodcastTile } from '@/components/podcastTile';
+import { PodcastCard, podcastCardGrid } from '@/components/podcastCard';
 import { Pagination } from '@/components/pagination';
 import { searchPodcastsV2 } from '@/lib/api/podcasts';
 import { getPageRange } from '@/lib/pagination';
@@ -10,15 +10,13 @@ import { cn } from '@/lib/utils';
 import { lookupTrendingPodcasts } from '@/serverActions/lookupTrendingPodcasts';
 import type { PodcastV2 } from '@/types/podcasts';
 
-const PER_PAGE = 12;
+const PER_PAGE = 20;
 const MAX_RESULTS = 60;
-const MAX_CATEGORIES = 7;
 const SUGGESTIONS = ['history', 'science', 'comedy', 'true crime', 'news'];
 
 type SearchParams = Promise<{
   q?: string | string[];
   page?: string | string[];
-  cat?: string | string[];
 }>;
 
 // Podcast Index sends these with every feed; the shared type doesn't list them.
@@ -45,9 +43,8 @@ export async function generateMetadata({
   };
 }
 
-const searchHref = (q: string, page?: number, cat?: string) => {
+const searchHref = (q: string, page?: number) => {
   const params = new URLSearchParams({ q });
-  if (cat) params.set('cat', cat);
   if (page && page > 1) params.set('page', String(page));
   return `/search?${params.toString()}`;
 };
@@ -76,39 +73,22 @@ export default async function SearchPage({
     }
   }
 
-  // Category chips: the most common categories among these results.
-  const categoryCounts = new Map<string, number>();
-  for (const podcast of results) {
-    for (const category of categoriesOf(podcast)) {
-      categoryCounts.set(category, (categoryCounts.get(category) ?? 0) + 1);
-    }
-  }
-  const categories = [...categoryCounts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, MAX_CATEGORIES)
-    .map(([name]) => name);
-  const requestedCat = first(params.cat);
-  const cat = categories.includes(requestedCat) ? requestedCat : '';
-  const filtered = cat
-    ? results.filter((podcast) => categoriesOf(podcast).includes(cat))
-    : results;
-
-  const total = filtered.length;
+  const total = results.length;
   const totalPages = Math.max(1, Math.ceil(total / PER_PAGE));
   const requestedPage = Number.parseInt(first(params.page) || '1', 10);
   const page = Math.min(
     Math.max(Number.isFinite(requestedPage) ? requestedPage : 1, 1),
     totalPages,
   );
-  const pageResults = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const pageResults = results.slice((page - 1) * PER_PAGE, page * PER_PAGE);
   const { from, to } = getPageRange(page, PER_PAGE, total);
-  const noun = total === 1 ? 'show' : 'shows';
+  const capped = total >= MAX_RESULTS;
 
   // No query yet: show what's trending so the page is never empty.
   const trending = q ? [] : await lookupTrendingPodcasts(12);
 
   return (
-    <main className="mx-auto flex w-full max-w-[1240px] flex-col gap-[22px] px-6 pb-20 pt-8 text-ink">
+    <main className="mx-auto flex w-full max-w-page flex-col gap-[22px] px-6 pb-20 pt-8 text-ink">
       {/* From md up the header holds the search box (as in the design). */}
       <div className="md:hidden">
         <PodcastSearchBar showButton width="w-full" initialValue={q} />
@@ -144,46 +124,17 @@ export default async function SearchPage({
       {!failed && (
         <div className="flex flex-col gap-1.5">
           <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-[32px]">
-            {q ? (
-              <>
-                {total} {noun} for “{q}”
-              </>
-            ) : (
-              'Popular podcasts'
-            )}
+            {q ? <>Results for “{q}”</> : 'Trending podcasts'}
           </h1>
+          {(!q || total > 0) && (
           <p className="text-[15px] text-ink-muted">
-            {q
-              ? 'Shows come from public podcast directories. Pick one to see every episode.'
-              : 'Trending on Podcast Index right now. Search above, or pick one to see every episode.'}
+            {!q
+              ? 'Trending on Podcast Index right now. Pick a show to see its episodes.'
+              : capped
+                  ? `The ${MAX_RESULTS} closest matches. Pick a show to see its episodes.`
+                  : `${total} ${total === 1 ? 'show' : 'shows'}. Pick one to see its episodes.`}
           </p>
-        </div>
-      )}
-
-      {categories.length > 1 && (
-        <div
-          role="group"
-          aria-label="Category"
-          className="flex flex-wrap gap-2 border-b border-line pb-1.5"
-        >
-          {['', ...categories].map((name) => {
-            const active = name === cat;
-            return (
-              <Link
-                key={name || 'all'}
-                href={searchHref(q, 1, name)}
-                aria-current={active ? 'true' : undefined}
-                className={cn(
-                  chipClass,
-                  active
-                    ? 'border-inverse bg-inverse text-on-inverse'
-                    : 'border-line-strong bg-surface text-ink-muted hover:text-ink',
-                )}
-              >
-                {name || 'All'}
-              </Link>
-            );
-          })}
+          )}
         </div>
       )}
 
@@ -210,26 +161,49 @@ export default async function SearchPage({
       )}
 
       {total > 0 && (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))] sm:gap-5">
+        <ul className="flex max-w-3xl flex-col divide-y divide-line overflow-hidden rounded-ds-lg border border-line">
           {pageResults.map((podcast) => {
+            const meta = [
+              podcast.author,
+              categoriesOf(podcast).slice(0, 2).join(', '),
+            ].filter(Boolean);
             const count = episodesLabel(podcast.episodeCount);
-            const meta = [podcast.author, categoriesOf(podcast)[0]]
-              .filter(Boolean)
-              .join(' · ');
             return (
               <li key={podcast.id}>
-                <PodcastTile
-                  id={podcast.id}
-                  title={podcast.title}
-                  image={podcast.image}
-                  subtitle={meta || undefined}
-                  count={count}
-                  showCta
-                  size="lg"
-                  ariaLabel={[`See episodes of ${podcast.title}`, podcast.author, count]
-                    .filter(Boolean)
-                    .join(', ')}
-                />
+                <Link
+                  href={`/podcasts/v2/${encodeURIComponent(String(podcast.id))}`}
+                  className="group flex items-center gap-3.5 bg-surface px-3.5 py-3 no-underline hover:bg-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand sm:gap-4 sm:px-4"
+                >
+                  <span className="h-16 w-16 shrink-0 overflow-hidden rounded-ds-md bg-surface-muted sm:h-[72px] sm:w-[72px]">
+                    {podcast.image && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={podcast.image}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover"
+                      />
+                    )}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="line-clamp-2 text-base font-semibold leading-snug text-ink group-hover:underline">
+                      {podcast.title}
+                    </span>
+                    {meta.length > 0 && (
+                      <span className="truncate text-sm text-ink-muted">
+                        {meta.join(' · ')}
+                      </span>
+                    )}
+                    {count && (
+                      <span className="font-mono text-[13px] text-ink-subtle">{count}</span>
+                    )}
+                  </span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="hidden h-5 w-5 shrink-0 text-ink-subtle sm:block"
+                  />
+                </Link>
               </li>
             );
           })}
@@ -237,16 +211,14 @@ export default async function SearchPage({
       )}
 
       {!q && trending.length > 0 && (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))] sm:gap-5">
+        <ul className={podcastCardGrid}>
           {trending.map((podcast) => (
-            <li key={podcast.id}>
-              <PodcastTile
+            <li key={podcast.id} className="min-w-0">
+              <PodcastCard
                 id={podcast.id}
                 title={podcast.title}
                 image={podcast.image}
                 subtitle={podcast.author}
-                showCta
-                size="lg"
               />
             </li>
           ))}
@@ -258,8 +230,8 @@ export default async function SearchPage({
           className="mt-3"
           currentPage={page}
           totalPages={totalPages}
-          hrefForPage={(target) => searchHref(q, target, cat)}
-          summary={`Page ${page} of ${totalPages} · showing ${from}–${to} of ${total} shows`}
+          hrefForPage={(target) => searchHref(q, target)}
+          summary={`Showing ${from}–${to} of ${total}`}
         />
       )}
     </main>

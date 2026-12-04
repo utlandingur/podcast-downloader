@@ -1,25 +1,5 @@
-import { Check } from 'lucide-react';
 import { CoffeeLink } from '@/components/home/coffeeLink';
 import { BUY_ME_A_COFFEE_URL, supporterQuotes } from '@/lib/supporters';
-
-const reasons = [
-  {
-    title: 'Bulk downloads, free',
-    text: 'Save a whole season in one go. No plan to upgrade to.',
-  },
-  {
-    title: 'No paid tier',
-    text: 'Nothing is locked behind a subscription, now or later.',
-  },
-  {
-    title: 'Open source',
-    text: 'Every line of code is public on GitHub.',
-  },
-  {
-    title: 'No ads or tracking',
-    text: 'No banners and no trackers following you around.',
-  },
-];
 
 export function Support() {
   const [featured, ...others] = supporterQuotes;
@@ -94,28 +74,6 @@ export function Support() {
               </figcaption>
             </figure>
           ))}
-        </div>
-
-        <div className="flex flex-col gap-3.5">
-          <h3 className="text-xl font-semibold text-ink">Why it stays free</h3>
-          <ul className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-            {reasons.map(({ title, text }) => (
-              <li
-                key={title}
-                className="flex items-start gap-3 rounded-[14px] border border-coffee-border bg-surface p-4"
-              >
-                <Check
-                  aria-hidden="true"
-                  strokeWidth={2.4}
-                  className="mt-0.5 h-5 w-5 shrink-0 text-success"
-                />
-                <span className="flex flex-col gap-[3px]">
-                  <span className="font-semibold text-ink">{title}</span>
-                  <span className="text-sm text-ink-muted">{text}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
         </div>
 
         <a

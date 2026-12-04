@@ -7,6 +7,7 @@ import { FAQ } from '@/components/faq';
 import { Hero } from '@/components/hero/hero';
 import { FormatSection } from '@/components/home/formatSection';
 import { Guides } from '@/components/home/guides';
+import { FreeBand } from '@/components/home/freeBand';
 
 export const dynamic = 'force-static';
 // Trending podcasts refresh hourly.
@@ -63,6 +64,7 @@ export default async function Home() {
       <RecentlyOpened />
       <TrendingPodcasts />
       <HowItWorks />
+      <FreeBand />
       <Support />
       <FormatSection />
       <Guides />

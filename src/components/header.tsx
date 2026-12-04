@@ -1,10 +1,10 @@
 'use client';
 import Link from 'next/link';
-import { Suspense } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { PodcastSearchBar } from './podcastSearchBar';
-import { Coffee, LogOut } from 'lucide-react';
+import { Coffee, LogOut, Search, X } from 'lucide-react';
 import { signOut, useSession } from '@/lib/authClient';
 import { BUY_ME_A_COFFEE_URL } from '@/lib/supporters';
 import { LoginPortal } from './loginPortal';
@@ -37,6 +37,11 @@ export const Header = () => {
   // On phones the podcast page's dark show header has its own top bar.
   const isPodcast = pathname.startsWith('/podcasts');
   const user = session?.user;
+  // Below md the search box doesn't fit in the bar: an icon opens it below.
+  const [searchOpen, setSearchOpen] = useState(false);
+  // /search has its own box on phones.
+  const showSearchToggle = !isHome && pathname !== '/search';
+  useEffect(() => setSearchOpen(false), [pathname]);
   const initial = (user?.name ?? user?.email ?? '?').trim().charAt(0).toUpperCase();
 
   return (
@@ -56,6 +61,21 @@ export const Header = () => {
           )}
         </div>
         <div className="flex items-center gap-1">
+          {showSearchToggle && (
+            <button
+              type="button"
+              aria-label={searchOpen ? 'Close search' : 'Search podcasts'}
+              aria-expanded={searchOpen}
+              onClick={() => setSearchOpen((open) => !open)}
+              className={`${navLink} md:hidden`}
+            >
+              {searchOpen ? (
+                <X aria-hidden="true" className="h-[18px] w-[18px]" />
+              ) : (
+                <Search aria-hidden="true" className="h-[18px] w-[18px]" />
+              )}
+            </button>
+          )}
           <Link href="/how-it-works" className={`${navLink} hidden sm:inline-flex`}>
             Guides
           </Link>
@@ -105,7 +125,7 @@ export const Header = () => {
                 <button
                   type="button"
                   className={cn(
-                    'ml-2 inline-flex min-h-11 items-center rounded-full px-[18px] text-[15px]',
+                    'ml-2 inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-[18px] text-[15px]',
                     isHome
                       ? 'bg-inverse font-medium text-on-inverse'
                       : 'border border-line-strong bg-surface font-semibold text-ink hover:bg-surface-subtle',
@@ -118,6 +138,22 @@ export const Header = () => {
           )}
         </div>
       </nav>
+      {showSearchToggle && searchOpen && (
+        <div
+          className="mx-auto max-w-page px-4 pb-3 sm:px-6 md:hidden"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setSearchOpen(false);
+          }}
+        >
+          <PodcastSearchBar
+            autoFocus
+            width="w-full"
+            size="md"
+            showButton={false}
+            placeholder="Search or paste a link"
+          />
+        </div>
+      )}
     </header>
   );
 };

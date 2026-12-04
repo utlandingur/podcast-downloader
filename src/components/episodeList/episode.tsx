@@ -150,7 +150,7 @@ export const Episode = ({
             onToggleSelected(id, { range: event.shiftKey })
           }
           aria-label={`Select ${title}`}
-          className="h-[22px] w-[22px] cursor-pointer accent-brand sm:h-5 sm:w-5"
+          className="h-[22px] w-[22px] cursor-pointer accent-brand [color-scheme:light] sm:h-5 sm:w-5"
         />
       </label>
       <PlayEpisodeButton
