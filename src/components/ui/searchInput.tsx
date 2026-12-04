@@ -21,6 +21,9 @@ const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
     return (
       <input
         ref={ref}
+        // Browsers and extensions (password managers, cmux, Grammarly) tag
+        // search boxes before React loads; don't rebuild the page over it.
+        suppressHydrationWarning
         type={type}
         placeholder={placeholder}
         autoComplete={autoComplete}
