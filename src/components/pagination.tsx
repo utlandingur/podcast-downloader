@@ -92,7 +92,7 @@ export const Pagination = ({
           item === 'ellipsis' ? (
             <span
               key={`ellipsis-${index}`}
-              className="inline-flex h-11 min-w-7 items-center justify-center text-[15px] text-ink-muted"
+              className="hidden h-11 min-w-7 items-center justify-center text-[15px] text-ink-muted sm:inline-flex"
               aria-hidden="true"
             >
               …
@@ -111,7 +111,8 @@ export const Pagination = ({
               key={item}
               page={item}
               aria-label={`Page ${item}`}
-              className={cn(itemClass, idleClass)}
+              // Phones: Prev, this page and Next; the summary gives the count.
+              className={cn(itemClass, idleClass, 'hidden sm:inline-flex')}
             >
               {item}
             </PageLink>
