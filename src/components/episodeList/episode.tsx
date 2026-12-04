@@ -4,7 +4,7 @@ import { DownloadState } from '@/components/downloadPodcastButton';
 import { EpisodeDownloadButton } from '@/components/downloads/episodeDownloadButton';
 import { PlayEpisodeButton } from '@/components/playEpisodeButton';
 import { cn } from '@/lib/utils';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, MouseEvent } from 'react';
 import { Skeleton } from '../ui/skeleton';
 import { formatEpisodeFilename } from '@/lib/formatEpisodeFilename';
 import {
@@ -18,19 +18,21 @@ import { badge } from '@/components/podcast/styles';
 
 export type EpisodeListItem = {
   episode: PodcastEpisodeV2;
-  updateDownloadState: (id: number, state: DownloadState) => void;
 };
+
+/** How a checkbox was ticked: Shift extends the selection as a range. */
+export type ToggleSelected = (id: number, options: { range: boolean }) => void;
 
 type EpisodeProps = {
   episode: PodcastEpisodeV2;
-  style: CSSProperties;
+  style?: CSSProperties;
   podcastId: string;
   podcastName: string;
   podcastImage?: string;
   showBorder: boolean;
   selected: boolean;
   isNew?: boolean;
-  onToggleSelected: (id: number) => void;
+  onToggleSelected: ToggleSelected;
 };
 
 const formatDate = (value: Date | string, withYear: boolean) => {
@@ -93,6 +95,11 @@ const NowPlayingLine = () => {
   );
 };
 
+// Shift-click should pick a range, not highlight text between the clicks.
+const preventShiftSelect = (event: MouseEvent<HTMLElement>) => {
+  if (event.shiftKey) event.preventDefault();
+};
+
 export const Episode = ({
   episode,
   podcastId,
@@ -129,13 +136,19 @@ export const Episode = ({
     >
       <label
         htmlFor={checkboxId}
+        onMouseDown={preventShiftSelect}
         className="-mx-2.5 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center sm:-mx-3"
       >
         <input
           id={checkboxId}
           type="checkbox"
           checked={selected}
-          onChange={() => onToggleSelected(id)}
+          // Click (not change) carries Shift, also when the label was clicked
+          // or Space was pressed.
+          onChange={() => {}}
+          onClick={(event) =>
+            onToggleSelected(id, { range: event.shiftKey })
+          }
           aria-label={`Select ${title}`}
           className="h-[22px] w-[22px] cursor-pointer accent-brand sm:h-5 sm:w-5"
         />
@@ -153,6 +166,7 @@ export const Episode = ({
       />
       <label
         htmlFor={checkboxId}
+        onMouseDown={preventShiftSelect}
         className="flex min-w-0 flex-1 cursor-pointer flex-col gap-[3px] sm:gap-1"
       >
         <span className="flex min-w-0 items-center gap-2">

@@ -25,6 +25,7 @@ export const PodcastOverviewV2 = ({
       podcastName={podcast.title}
       podcastId={podcast.id.toString()}
       podcastImage={podcast.image}
+      episodeCount={podcast.episodeCount}
       isLoggedIn={!!session}
       renderHeader={({ newCount, selectNew }) => (
         <PodcastHeader

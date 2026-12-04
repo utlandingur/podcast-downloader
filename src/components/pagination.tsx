@@ -5,7 +5,12 @@ import { getPageItems } from '@/lib/pagination';
 type Props = {
   currentPage: number;
   totalPages: number;
-  hrefForPage: (page: number) => string;
+  /** Pages are links… */
+  hrefForPage?: (page: number) => string;
+  /** …or buttons, for pages kept in component state. */
+  onPageChange?: (page: number) => void;
+  /** Name of the navigation landmark. */
+  label?: string;
   /** Line under the buttons, e.g. "Page 2 of 5 · showing 13–24 of 60 shows". */
   summary?: string;
   className?: string;
@@ -16,13 +21,43 @@ const itemClass =
 const idleClass = 'border-line-strong bg-surface text-ink hover:bg-surface-muted';
 const stepClass = 'px-4 font-normal';
 
+type PageLinkProps = {
+  page: number;
+  to: Pick<Props, 'hrefForPage' | 'onPageChange'>;
+  className: string;
+  children: React.ReactNode;
+  rel?: string;
+  'aria-label'?: string;
+};
+
+// One way to reach a page: a link when there's a URL, else a button.
+const PageLink = ({ page, to, className, children, ...rest }: PageLinkProps) =>
+  to.hrefForPage ? (
+    <Link href={to.hrefForPage(page)} className={className} {...rest}>
+      {children}
+    </Link>
+  ) : (
+    <button
+      type="button"
+      onClick={() => to.onPageChange?.(page)}
+      className={className}
+      aria-label={rest['aria-label']}
+    >
+      {children}
+    </button>
+  );
+
 export const Pagination = ({
   currentPage,
   totalPages,
   hrefForPage,
+  onPageChange,
+  label = 'Search result pages',
   summary,
   className,
 }: Props) => {
+  const to = { hrefForPage, onPageChange };
+
   const items = getPageItems(currentPage, totalPages);
   if (items.length === 0) return null;
 
@@ -31,18 +66,19 @@ export const Pagination = ({
 
   return (
     <nav
-      aria-label="Search result pages"
+      aria-label={label}
       className={cn('flex flex-col items-center gap-3', className)}
     >
       <div className="flex flex-wrap items-center justify-center gap-1.5">
         {hasPrev ? (
-          <Link
-            href={hrefForPage(currentPage - 1)}
+          <PageLink
+            to={to}
+            page={currentPage - 1}
             className={cn(itemClass, idleClass, stepClass)}
             rel="prev"
           >
             <span aria-hidden="true">←</span> Prev
-          </Link>
+          </PageLink>
         ) : (
           <span
             className={cn(itemClass, stepClass, 'border-line-strong bg-surface text-ink-subtle opacity-60')}
@@ -70,25 +106,27 @@ export const Pagination = ({
               {item}
             </span>
           ) : (
-            <Link
+            <PageLink
+            to={to}
               key={item}
-              href={hrefForPage(item)}
+              page={item}
               aria-label={`Page ${item}`}
               className={cn(itemClass, idleClass)}
             >
               {item}
-            </Link>
+            </PageLink>
           ),
         )}
 
         {hasNext ? (
-          <Link
-            href={hrefForPage(currentPage + 1)}
+          <PageLink
+            to={to}
+            page={currentPage + 1}
             className={cn(itemClass, idleClass, stepClass)}
             rel="next"
           >
             Next <span aria-hidden="true">→</span>
-          </Link>
+          </PageLink>
         ) : (
           <span
             className={cn(itemClass, stepClass, 'border-line-strong bg-surface text-ink-subtle opacity-60')}

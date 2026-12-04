@@ -18,18 +18,35 @@ export const lookupPodcastEpisodes = async (
   return results;
 };
 
+// Full lists can pass Next's 2 MB fetch-cache limit, so keep recent ones here
+// too: searching a show fires one request per (debounced) keystroke.
+const FULL_LIST_TTL_MS = 10 * 60 * 1000;
+const FULL_LIST_CACHE_SIZE = 30;
+const fullLists = new Map<string, { at: number; items: PodcastEpisodeV2[] }>();
+
+/**
+ * Newest-first episodes of a feed from Podcast Index. It has no offset, so
+ * paging asks for the newest `max` (up to 1000) and slices.
+ */
 export const lookupPodcastEpisodesV2 = async (
   id: string,
-  start?: number,
+  { max = 1000, since }: { max?: number; since?: number } = {},
 ): Promise<PodcastEpisodeV2[]> => {
+  const cacheable = max >= 1000 && since === undefined;
+  if (cacheable) {
+    const hit = fullLists.get(id);
+    if (hit && Date.now() - hit.at < FULL_LIST_TTL_MS) return hit.items;
+  }
   try {
     const url = new URL(
       'https://api.podcastindex.org/api/1.0/episodes/byfeedid',
     );
     url.searchParams.append('id', id);
-    url.searchParams.append('start', start ? start.toString() : '0'); // Min 0
-    url.searchParams.append('max', '1000'); // Podcast Index caps this at 1000
-    // url.searchParams.append('fulltext', 'true'); // If present, return the full text value of any text fields (ex: description). If not provided, field value is truncated to 100 words.
+    url.searchParams.append('max', String(Math.min(Math.max(max, 1), 1000)));
+    if (since !== undefined) {
+      // Podcast Index takes seconds.
+      url.searchParams.append('since', String(Math.floor(since / 1000)));
+    }
 
     const response = await fetch(url, {
       next: { revalidate: 7200 },
@@ -47,7 +64,16 @@ export const lookupPodcastEpisodesV2 = async (
       return [];
     }
 
-    return data.items.map(toPodcastEpisodeV2);
+    const items: PodcastEpisodeV2[] = data.items.map(toPodcastEpisodeV2);
+    if (cacheable) {
+      fullLists.delete(id);
+      fullLists.set(id, { at: Date.now(), items });
+      if (fullLists.size > FULL_LIST_CACHE_SIZE) {
+        const oldest = fullLists.keys().next().value;
+        if (oldest !== undefined) fullLists.delete(oldest);
+      }
+    }
+    return items;
   } catch (error) {
     console.error('Error fetching episodes', error);
   }

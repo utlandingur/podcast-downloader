@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { DebouncedInput } from '../ui/input';
 import { EpisodeList, EpisodeListSkeleton } from '../episodeList/episodeList';
@@ -8,7 +8,11 @@ import { useEpisodesView } from './useEpisodesView';
 import { getUserPodcastInfo } from '@/lib/getUserPodcastInfo';
 import { QueuePanel } from '@/components/downloads/downloadsDock';
 import { chip, pill } from '@/components/podcast/styles';
-import type { EpisodeListItem } from '@/components/episodeList/episode';
+import type { EpisodeListItem, ToggleSelected } from '@/components/episodeList/episode';
+import type { PodcastEpisodeV2 } from '@/types/podcasts';
+import { Pagination } from '@/components/pagination';
+import { getPageRange } from '@/lib/pagination';
+import { PODCAST_INDEX_MAX } from '@/lib/episodePaging';
 import { useDownloadQueue, type QueueInput } from '@/lib/downloadQueue/store';
 import { SelectionBar, hasAcceptedBulkTerms, acceptBulkTerms } from './selectionBar';
 import { formatEpisodeFilename } from '@/lib/formatEpisodeFilename';
@@ -34,6 +38,8 @@ type Props = {
   podcastName: string;
   podcastId: string;
   podcastImage?: string;
+  /** The show's own episode count (from its feed record). */
+  episodeCount?: number;
   isLoggedIn: boolean;
   /** Show header, given helpers for its "Select N new" action. */
   renderHeader?: (helpers: EpisodesHeaderHelpers) => ReactNode;
@@ -52,6 +58,7 @@ export const EpisodesView = ({
   podcastName,
   podcastId,
   podcastImage,
+  episodeCount = 0,
   renderHeader,
 }: Props) => {
   const {
@@ -61,14 +68,22 @@ export const EpisodesView = ({
     setIsAscending,
     showDownloaded,
     setShowDownloaded,
-    filteredEpisodes,
     episodesToDisplay,
     isLoading,
-    totalEpisodes,
-  } = useEpisodesView(podcastId);
+    isFetching,
+    isError,
+    page,
+    setPage,
+    perPage,
+    total,
+    totalPages,
+    capped,
+    fetchEpisodes,
+  } = useEpisodesView(podcastId, episodeCount);
+  const listTopRef = useRef<HTMLElement>(null);
 
   const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
-  const maxBulkCount = Math.min(BULK_DOWNLOAD_MAX, episodesToDisplay.length);
+  const maxBulkCount = Math.min(BULK_DOWNLOAD_MAX, total);
   const defaultBulkCount =
     maxBulkCount > 0 ? Math.min(BULK_DOWNLOAD_LIMIT, maxBulkCount) : 0;
   const [bulkCountInput, setBulkCountInput] = useState(
@@ -81,17 +96,60 @@ export const EpisodesView = ({
     }
   }, [bulkDialogOpen, defaultBulkCount]);
 
-  const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(
-    () => new Set(),
+  // Selected episodes, kept with their details so a selection can span pages.
+  const [selected, setSelected] = useState<ReadonlyMap<number, PodcastEpisodeV2>>(
+    () => new Map(),
   );
-  const toggleSelected = useCallback((id: number) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+  const selectedIds = useMemo(() => new Set(selected.keys()), [selected]);
+  const clearSelection = useCallback(() => setSelected(new Map()), []);
+  const selectEpisodes = useCallback((episodes: PodcastEpisodeV2[]) => {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      for (const episode of episodes) {
+        if (next.size >= BULK_DOWNLOAD_MAX) break;
+        next.set(episode.id, episode);
+      }
       return next;
     });
   }, []);
+
+  // Shift-click ticks (or unticks) every row between the last click and this
+  // one, on this page, matching the clicked row's new state.
+  const anchorRef = useRef<number | null>(null);
+  useEffect(() => {
+    anchorRef.current = null;
+  }, [page, podcastId]);
+  const toggleSelected = useCallback<ToggleSelected>(
+    (id, { range }) => {
+      const rows = episodesToDisplay.map(({ episode }) => episode);
+      const index = rows.findIndex((episode) => episode.id === id);
+      if (index === -1) return;
+      const anchorIndex =
+        range && anchorRef.current !== null
+          ? rows.findIndex((episode) => episode.id === anchorRef.current)
+          : -1;
+      const span =
+        anchorIndex === -1
+          ? [rows[index]]
+          : rows.slice(
+              Math.min(anchorIndex, index),
+              Math.max(anchorIndex, index) + 1,
+            );
+      anchorRef.current = id;
+      setSelected((prev) => {
+        const select = !prev.has(id);
+        const next = new Map(prev);
+        for (const episode of span) {
+          if (!select) next.delete(episode.id);
+          else if (next.size < BULK_DOWNLOAD_MAX || next.has(episode.id)) {
+            next.set(episode.id, episode);
+          }
+        }
+        return next;
+      });
+    },
+    [episodesToDisplay],
+  );
   // Opening a podcast clears its "new episodes" badge in the library. Note
   // when they last looked first, so this visit can still mark what's NEW.
   const hasUser = useUserStore((state) => Boolean(state.user));
@@ -110,7 +168,7 @@ export const EpisodesView = ({
   }, [hasUser, podcastId]);
 
   // Changing podcast starts a fresh selection.
-  useEffect(() => setSelectedIds(new Set()), [podcastId]);
+  useEffect(() => clearSelection(), [podcastId, clearSelection]);
 
   const toQueueInput = useCallback(
     ({ episode }: EpisodeListItem): QueueInput => ({
@@ -129,10 +187,9 @@ export const EpisodesView = ({
     [podcastId, podcastName],
   );
 
-  const selectedItems = useMemo(
-    () =>
-      episodesToDisplay.filter(({ episode }) => selectedIds.has(episode.id)),
-    [episodesToDisplay, selectedIds],
+  const selectedItems = useMemo<EpisodeListItem[]>(
+    () => Array.from(selected.values(), (episode) => ({ episode })),
+    [selected],
   );
 
   const addToDownloads = (items: EpisodeListItem[]): boolean => {
@@ -158,26 +215,37 @@ export const EpisodesView = ({
   };
 
   const selectAllShown = () =>
-    setSelectedIds(
-      new Set(
-        episodesToDisplay
-          .slice(0, BULK_DOWNLOAD_MAX)
-          .map(({ episode }) => episode.id),
-      ),
-    );
+    selectEpisodes(episodesToDisplay.map(({ episode }) => episode));
 
-  const newIds = useMemo(() => {
-    const ids = new Set<number>();
-    if (lastSeenAt === null) return ids;
-    for (const { episode } of episodesToDisplay) {
-      const published = new Date(episode.datePublished).getTime();
-      if (published > lastSeenAt) ids.add(episode.id);
-    }
-    return ids;
-  }, [episodesToDisplay, lastSeenAt]);
+  // Episodes out since the last visit, on any page.
+  const [newEpisodes, setNewEpisodes] = useState<PodcastEpisodeV2[]>([]);
+  useEffect(() => {
+    setNewEpisodes([]);
+    if (lastSeenAt === null) return;
+    let cancelled = false;
+    fetchEpisodes({
+      since: lastSeenAt,
+      perPage: BULK_DOWNLOAD_MAX,
+      q: undefined,
+      sort: 'newest',
+      exclude: undefined,
+    })
+      .then((items) => {
+        if (!cancelled) setNewEpisodes(items.map(({ episode }) => episode));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // Only when the visit's cut-off is known, not on every filter change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastSeenAt, podcastId]);
+  const newIds = useMemo(
+    () => new Set(newEpisodes.map((episode) => episode.id)),
+    [newEpisodes],
+  );
 
-  const selectNew = () =>
-    setSelectedIds(new Set(Array.from(newIds).slice(0, BULK_DOWNLOAD_MAX)));
+  const selectNew = () => selectEpisodes(newEpisodes);
 
   // "Season 4" chip: the newest season, when the show has more than one.
   const latestSeason = useMemo(() => {
@@ -189,24 +257,39 @@ export const EpisodesView = ({
     return seasons.size > 1 ? Math.max(...Array.from(seasons)) : null;
   }, [episodesToDisplay]);
 
-  const selectSeason = () => {
+  const selectSeason = async () => {
     if (latestSeason === null) return;
-    setSelectedIds(
-      new Set(
-        episodesToDisplay
-          .filter(({ episode }) => episode.seasonNumber === latestSeason)
-          .slice(0, BULK_DOWNLOAD_MAX)
-          .map(({ episode }) => episode.id),
-      ),
-    );
+    try {
+      const items = await fetchEpisodes({
+        season: latestSeason,
+        perPage: BULK_DOWNLOAD_MAX,
+      });
+      selectEpisodes(items.map(({ episode }) => episode));
+    } catch {
+      // Leave the selection as it was.
+    }
+  };
+
+  const goToPage = (next: number) => {
+    setPage(next);
+    const top = listTopRef.current?.getBoundingClientRect().top ?? 0;
+    if (top < 0) listTopRef.current?.scrollIntoView({ block: 'start' });
   };
 
   const trimmedSearch = searchTerm.trim();
+  const range = getPageRange(page, perPage, total);
+  const pageSpan =
+    totalPages > 1 ? `${range.from}–${range.to} of ${total.toLocaleString('en-GB')}` : null;
   const countLabel = isLoading
     ? 'Loading episodes…'
     : trimmedSearch
-      ? `${filteredEpisodes.length} ${filteredEpisodes.length === 1 ? 'match' : 'matches'} for “${trimmedSearch}”`
-      : `Showing ${filteredEpisodes.length} of ${totalEpisodes}`;
+      ? `${total.toLocaleString('en-GB')} ${total === 1 ? 'match' : 'matches'} for “${trimmedSearch}”${pageSpan ? ` · ${pageSpan}` : ''}`
+      : pageSpan
+        ? `Showing ${pageSpan}`
+        : `${total.toLocaleString('en-GB')} ${total === 1 ? 'episode' : 'episodes'}`;
+  const cappedNote = capped
+    ? `Podcast Index lists the newest ${PODCAST_INDEX_MAX.toLocaleString('en-GB')} episodes of this show.`
+    : null;
 
   const segment = (active: boolean) =>
     cn(
@@ -227,8 +310,9 @@ export const EpisodesView = ({
       {renderHeader?.({ newCount: newIds.size, selectNew })}
       <div className="mx-auto grid w-full max-w-page gap-7 px-4 pb-28 pt-3.5 sm:px-6 sm:pt-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <section
+          ref={listTopRef}
           aria-label="Episodes"
-          className="flex min-w-0 flex-col gap-3.5"
+          className="flex min-w-0 scroll-mt-4 flex-col gap-3.5"
         >
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative flex-[1_1_220px]">
@@ -300,8 +384,8 @@ export const EpisodesView = ({
               onClick={selectAllShown}
               disabled={isLoading || episodesToDisplay.length === 0}
             >
-              <span className="sm:hidden">Select all</span>
-              <span className="hidden sm:inline">All shown</span>
+              <span className="sm:hidden">{totalPages > 1 ? "Select page" : "Select all"}</span>
+              <span className="hidden sm:inline">{totalPages > 1 ? "This page" : "All shown"}</span>
             </button>
             {newIds.size > 0 && (
               <button type="button" className={cn(chip, 'hidden sm:inline-flex')} onClick={selectNew}>
@@ -411,7 +495,7 @@ export const EpisodesView = ({
                     type="button"
                     className={pill.primary}
                     disabled={isLoading || !isBulkCountValid}
-                    onClick={() => {
+                    onClick={async () => {
                       if (!isBulkCountValid) return;
                       setBulkDialogOpen(false);
                       const requestedCount = Math.min(
@@ -419,7 +503,15 @@ export const EpisodesView = ({
                         maxBulkCount,
                       );
                       acceptBulkTerms();
-                      addToDownloads(episodesToDisplay.slice(0, requestedCount));
+                      try {
+                        addToDownloads(
+                          await fetchEpisodes({ perPage: requestedCount }),
+                        );
+                      } catch {
+                        window.alert(
+                          "Couldn't load those episodes. Please try again.",
+                        );
+                      }
                     }}
                   >
                     Add to Downloads
@@ -431,7 +523,7 @@ export const EpisodesView = ({
               <button
                 type="button"
                 className="inline-flex min-h-9 shrink-0 items-center rounded-full px-3 text-sm text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                onClick={() => setSelectedIds(new Set())}
+                onClick={clearSelection}
               >
                 None
               </button>
@@ -444,8 +536,21 @@ export const EpisodesView = ({
             </span>
           </div>
 
+          <p className="-mt-1 text-[13px] text-ink-muted sm:hidden" aria-hidden="true">
+            {countLabel}
+          </p>
+
           {isLoading && <EpisodeListSkeleton />}
-          {isLoading === false && !filteredEpisodes.length ? (
+          {isError ? (
+            <div className="flex flex-col items-center gap-2 rounded-ds-lg border border-dashed border-line-strong px-6 py-9 text-center">
+              <p className="m-0 text-base font-semibold text-ink">
+                Couldn&apos;t load episodes
+              </p>
+              <p className="m-0 text-sm text-ink-muted">
+                Check your connection, then reload the page.
+              </p>
+            </div>
+          ) : isLoading === false && !episodesToDisplay.length ? (
             <div className="flex flex-col items-center gap-2 rounded-ds-lg border border-dashed border-line-strong px-6 py-9 text-center">
               {trimmedSearch ? (
                 <>
@@ -463,7 +568,7 @@ export const EpisodesView = ({
                     Clear search
                   </button>
                 </>
-              ) : !showDownloaded && totalEpisodes > 0 ? (
+              ) : !showDownloaded && episodeCount > 0 ? (
                 <>
                   <p className="m-0 text-base font-semibold text-ink">
                     You&apos;ve downloaded every episode
@@ -492,16 +597,29 @@ export const EpisodesView = ({
             </div>
           ) : (
             !isLoading && (
-              <EpisodeList
-                episodes={episodesToDisplay}
-                podcastId={podcastId}
-                podcastName={podcastName}
-                podcastImage={podcastImage}
-                selectedIds={selectedIds}
-                newIds={newIds}
-                onToggleSelected={toggleSelected}
-                isLoading={isLoading}
-              />
+              <>
+                <EpisodeList
+                  episodes={episodesToDisplay}
+                  podcastId={podcastId}
+                  podcastName={podcastName}
+                  podcastImage={podcastImage}
+                  selectedIds={selectedIds}
+                  newIds={newIds}
+                  onToggleSelected={toggleSelected}
+                  isFetching={isFetching}
+                />
+                <Pagination
+                  className="mt-2"
+                  currentPage={page}
+                  totalPages={totalPages}
+                  onPageChange={goToPage}
+                  label="Episode pages"
+                  summary={`Page ${page} of ${totalPages}`}
+                />
+                {cappedNote && page === totalPages && (
+                  <p className="text-center text-[13px] text-ink-muted">{cappedNote}</p>
+                )}
+              </>
             )
           )}
         </section>
@@ -512,10 +630,10 @@ export const EpisodesView = ({
       <SelectionBar
         items={selectedItems}
         needsTerms={!hasAcceptedBulkTerms()}
-        onClear={() => setSelectedIds(new Set())}
+        onClear={clearSelection}
         onDownload={() => {
           acceptBulkTerms();
-          if (addToDownloads(selectedItems)) setSelectedIds(new Set());
+          if (addToDownloads(selectedItems)) clearSelection();
         }}
       />
     </>
