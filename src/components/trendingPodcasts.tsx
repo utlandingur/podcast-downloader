@@ -1,40 +1,40 @@
 import { lookupTrendingPodcasts } from '@/serverActions/lookupTrendingPodcasts';
-import { PodcastTile } from './podcastTile';
-import { Container } from './container';
+import { PodcastCard, podcastCardGrid } from './podcastCard';
 
 export async function TrendingPodcasts() {
   const trending = await lookupTrendingPodcasts(12);
   if (trending.length === 0) return null;
 
   return (
-    <section aria-labelledby="trending-heading" className="w-full">
-      <Container className="mx-auto flex max-w-6xl flex-col gap-4 text-left md:px-6">
-        <div className="flex items-baseline justify-between gap-4">
-          <h2 id="trending-heading" className="text-xl font-semibold">
-            Trending podcasts
-          </h2>
-          <a
-            href="https://podcastindex.org/"
-            target="_blank"
-            rel="noreferrer"
-            className="text-xs text-muted-foreground underline-offset-4 hover:underline"
-          >
-            From Podcast Index
-          </a>
-        </div>
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {trending.map((podcast) => (
-            <li key={podcast.id}>
-              <PodcastTile
-                id={podcast.id}
-                title={podcast.title}
-                image={podcast.image}
-                subtitle={podcast.author}
-              />
-            </li>
-          ))}
-        </ul>
-      </Container>
+    <section
+      aria-labelledby="trending-heading"
+      className="mx-auto w-full max-w-page px-6 pb-[72px] pt-10 text-left"
+    >
+      <div className="mb-[18px] flex items-baseline justify-between gap-3">
+        <h2 id="trending-heading" className="text-xl font-semibold text-ink">
+          Trending podcasts
+        </h2>
+        <a
+          href="https://podcastindex.org/"
+          target="_blank"
+          rel="noreferrer"
+          className="text-[13px] text-ink-subtle no-underline hover:underline"
+        >
+          From Podcast Index
+        </a>
+      </div>
+      <ul className={podcastCardGrid}>
+        {trending.map((podcast) => (
+          <li key={podcast.id} className="min-w-0">
+            <PodcastCard
+              id={podcast.id}
+              title={podcast.title}
+              image={podcast.image}
+              subtitle={podcast.author}
+            />
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

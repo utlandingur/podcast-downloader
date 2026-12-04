@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Button } from '@/components/ui/button';
 import { AudioPlayerCard } from '@/components/audioPlayerCard';
 
 type BatchItem = {
@@ -14,6 +13,15 @@ type BatchPayload = {
   createdAt?: number;
   items?: BatchItem[];
 };
+
+const BackHome = () => (
+  <Link
+    href="/"
+    className="inline-flex min-h-11 items-center justify-center rounded-full border border-line-strong bg-surface px-[18px] text-[15px] font-medium text-ink no-underline hover:bg-surface-subtle"
+  >
+    Back to home
+  </Link>
+);
 
 const BATCH_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -84,37 +92,33 @@ export const OpenAudioClient = () => {
   if (batchKey) {
     if (batchState.status === 'loading') {
       return (
-        <main className="mx-auto flex min-h-[60vh] max-w-2xl flex-col items-center justify-center gap-4 px-4 text-center">
-          <div className="text-sm text-muted-foreground">Loading list...</div>
+        <main className="mx-auto flex min-h-[60vh] w-full max-w-2xl flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+          <div role="status" className="text-sm text-ink-muted">Loading list...</div>
         </main>
       );
     }
 
     if (batchState.status === 'expired') {
       return (
-        <main className="mx-auto flex min-h-[60vh] max-w-2xl flex-col items-center justify-center gap-4 px-4 text-center">
-          <h1 className="text-xl font-semibold">Download list expired</h1>
-          <p className="text-sm text-muted-foreground">
+        <main className="mx-auto flex min-h-[60vh] w-full max-w-2xl flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+          <h1 className="text-[22px] font-bold tracking-[-0.02em]">Download list expired</h1>
+          <p className="max-w-[440px] text-[15px] leading-normal text-ink-muted">
             This list is more than a day old. Please run the bulk download
             again to regenerate it.
           </p>
-          <Button asChild variant="outline">
-            <Link href="/">Back to home</Link>
-          </Button>
+          <BackHome />
         </main>
       );
     }
 
     if (batchState.status === 'missing') {
       return (
-        <main className="mx-auto flex min-h-[60vh] max-w-2xl flex-col items-center justify-center gap-4 px-4 text-center">
-          <h1 className="text-xl font-semibold">No downloads found</h1>
-          <p className="text-sm text-muted-foreground">
+        <main className="mx-auto flex min-h-[60vh] w-full max-w-2xl flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+          <h1 className="text-[22px] font-bold tracking-[-0.02em]">No downloads found</h1>
+          <p className="max-w-[440px] text-[15px] leading-normal text-ink-muted">
             We could not find the download list for this session.
           </p>
-          <Button asChild variant="outline">
-            <Link href="/">Back to home</Link>
-          </Button>
+          <BackHome />
         </main>
       );
     }
@@ -122,16 +126,16 @@ export const OpenAudioClient = () => {
     const { items } = batchState;
 
     return (
-      <main className="mx-auto flex min-h-[60vh] max-w-3xl flex-col gap-4 px-4 py-10">
-        <h1 className="text-xl font-semibold">Manual downloads</h1>
-        <p className="text-sm text-muted-foreground">
+      <main className="mx-auto flex min-h-[60vh] w-full max-w-3xl flex-col items-start gap-4 px-6 pb-20 pt-10 text-left">
+        <h1 className="text-[28px] font-bold tracking-[-0.02em]">Manual downloads</h1>
+        <p className="max-w-[640px] text-[15px] leading-normal text-ink-muted">
           Some downloads need a manual step. Use the player controls or open
           the file directly to download.
 
           Chrome on desktop has 3 dots menu in the audio player with a download
           option.
         </p>
-        <div className="max-h-[70vh] overflow-y-auto rounded-md border p-3">
+        <div className="max-h-[70vh] w-full overflow-y-auto rounded-ds-lg border border-line p-3">
           {items.map((item, index) => (
             <AudioPlayerCard
               key={`${item.url}-${index}`}
@@ -141,38 +145,34 @@ export const OpenAudioClient = () => {
             />
           ))}
         </div>
-        <Button asChild variant="outline">
-          <Link href="/">Back to home</Link>
-        </Button>
+        <BackHome />
       </main>
     );
   }
 
   if (!audioUrl) {
     return (
-      <main className="mx-auto flex min-h-[60vh] max-w-2xl flex-col items-center justify-center gap-4 px-4 text-center">
-        <h1 className="text-xl font-semibold">Invalid audio link</h1>
-        <p className="text-sm text-muted-foreground">
+      <main className="mx-auto flex min-h-[60vh] w-full max-w-2xl flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+        <h1 className="text-[22px] font-bold tracking-[-0.02em]">Invalid audio link</h1>
+        <p className="max-w-[440px] text-[15px] leading-normal text-ink-muted">
           We could not open that episode. Please go back and try again.
         </p>
-        <Button asChild variant="outline">
-          <Link href="/">Back to home</Link>
-        </Button>
+        <BackHome />
       </main>
     );
   }
 
   return (
-    <main className="mx-auto flex min-h-[60vh] max-w-2xl flex-col gap-4 px-4 py-10">
-      <h1 className="text-xl font-semibold">Episode player</h1>
-      <p className="text-sm text-muted-foreground">
+    <main className="mx-auto flex min-h-[60vh] w-full max-w-2xl flex-col items-start gap-4 px-6 pb-20 pt-10 text-left">
+      <h1 className="text-[28px] font-bold tracking-[-0.02em]">Episode player</h1>
+      <p className="max-w-[640px] text-[15px] leading-normal text-ink-muted">
         Some hosts block direct downloads. Use the three-dot menu in the player
         to download if needed.
       </p>
-      <AudioPlayerCard title="Now playing" url={audioUrl} />
-      <Button asChild variant="outline">
-        <Link href="/">Back to home</Link>
-      </Button>
+      <div className="w-full">
+        <AudioPlayerCard title="Now playing" url={audioUrl} />
+      </div>
+      <BackHome />
     </main>
   );
 };

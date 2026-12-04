@@ -1,5 +1,4 @@
 'use client';
-import { Button } from '@/components/ui/button';
 
 type Props = {
   title: string;
@@ -11,18 +10,21 @@ export const AudioPlayerCard = ({ title, url, compact }: Props) => (
   <div
     className={
       compact
-        ? 'flex flex-col gap-3 border-b pb-4 last:border-b-0 last:pb-0'
+        ? 'flex flex-col gap-3 border-b border-line pb-4 last:border-b-0 last:pb-0'
         : 'flex flex-col gap-3'
     }
   >
-    <div className="text-sm font-medium">{title}</div>
-    <audio className="w-full" controls preload="metadata" src={url} />
+    <div className="text-sm font-semibold text-ink">{title}</div>
+    <audio className="w-full accent-brand" controls preload="metadata" src={url} />
     <div className="flex flex-wrap gap-2">
-      <Button asChild size="sm" variant="outline">
-        <a href={url} rel="noreferrer" target="_blank">
-          Open audio file
-        </a>
-      </Button>
+      <a
+        href={url}
+        rel="noreferrer"
+        target="_blank"
+        className="inline-flex min-h-11 items-center rounded-full border border-line-strong bg-surface px-[18px] text-sm font-medium text-ink transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+      >
+        Open audio file
+      </a>
     </div>
   </div>
 );

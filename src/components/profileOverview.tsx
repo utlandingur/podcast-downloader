@@ -9,11 +9,19 @@ type Props = {
 
 export const ProfileOverview = ({ favouritePodcasts }: Props) => {
   return (
-    <div className="text-align-left w-full max-w-[720px] ">
-      <div className="border border-muted p-4 rounded-lg flex flex-col pt-8 gap-4">
-        <h2 className="text-left text-lg">Favourite podcasts</h2>
+    <section
+      aria-labelledby="favourites-heading"
+      className="w-full max-w-[720px] text-left"
+    >
+      <h2
+        id="favourites-heading"
+        className="mb-3 text-xl font-semibold tracking-[-0.01em]"
+      >
+        Subscriptions
+      </h2>
+      <div className="overflow-hidden rounded-ds-lg border border-line">
         <PodcastList podcasts={favouritePodcasts} />
       </div>
-    </div>
+    </section>
   );
 };

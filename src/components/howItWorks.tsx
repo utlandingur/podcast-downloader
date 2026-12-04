@@ -1,48 +1,51 @@
-import { Card, CardContent } from "@/components/ui/card";
-import { Container } from "@/components/container";
-import { Download, Search } from "lucide-react";
+const steps = [
+  {
+    title: 'Search, or paste a link',
+    text: 'Type the show’s name, or paste its Apple Podcasts, Spotify or RSS link. Spotify links work when the show is also published outside Spotify.',
+  },
+  {
+    title: 'Choose your episodes',
+    text: 'Every episode shows its date and length. Preview one in the browser, then tick one, a handful, or a whole season.',
+  },
+  {
+    title: 'Keep the file',
+    text: 'You get the publisher’s original file, usually an MP3, ready for your phone, a car USB stick, an MP3 player or Shokz headphones.',
+  },
+];
 
 export function HowItWorks() {
   return (
-    <section className="w-full">
-      <Container className="grid gap-12">
-        <div className="text-center">
-          <h2 className="text-3xl font-bold tracking-tighter sm:text-4xl md:text-5xl">
-            How It Works
-          </h2>
-          <p className="mt-4 text-muted-foreground">
-            Download your favorite podcasts in just two simple steps
-          </p>
-        </div>
-
-        <div className="mx-auto grid max-w-5xl gap-8 md:grid-cols-2">
-          <Card>
-            <CardContent className="flex flex-col items-center space-y-4 p-6">
-              <div className="rounded-full bg-primary/10 p-3">
-                <Search className="h-6 w-6 text-primary" />
-              </div>
-              <h3 className="text-xl font-bold">1. Search</h3>
-              <p className="text-center text-muted-foreground">
-                Type the name of the podcast into the searchbar and select the right result.
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="flex flex-col items-center space-y-4 p-6">
-              <div className="rounded-full bg-primary/10 p-3">
-                <Download className="h-6 w-6 text-primary" />
-              </div>
-              <h3 className="text-xl font-bold">2. Download</h3>
-              <p className="text-center text-muted-foreground">
-                Download episodes directly from the podcast’s original source
-                with one click or click the three dots in the player that
-                appears.
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-      </Container>
+    <section
+      id="how"
+      aria-labelledby="how-heading"
+      className="w-full border-y border-line bg-surface-subtle"
+    >
+      <div className="mx-auto max-w-page px-6 py-16 sm:py-20">
+        <h2
+          id="how-heading"
+          className="mb-2 text-center text-[28px] font-bold tracking-[-0.02em] text-ink sm:text-4xl"
+        >
+          How PodcastToMp3 works
+        </h2>
+        <p className="mb-11 text-center text-[17px] text-ink-muted">
+          Audio comes straight from the publisher&apos;s own feed. We never host
+          or keep a copy.
+        </p>
+        <ol className="grid gap-5 md:grid-cols-3">
+          {steps.map((step, index) => (
+            <li
+              key={step.title}
+              className="flex flex-col gap-2.5 rounded-ds-lg border border-line bg-surface p-7 text-left"
+            >
+              <span className="font-mono text-sm text-brand-strong">
+                {String(index + 1).padStart(2, '0')}
+              </span>
+              <h3 className="text-xl font-semibold text-ink">{step.title}</h3>
+              <p className="leading-[1.55] text-ink-muted">{step.text}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
     </section>
   );
 }

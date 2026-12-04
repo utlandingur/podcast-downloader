@@ -1,6 +1,5 @@
 'use client';
 import { Pause, Play } from 'lucide-react';
-import { Button } from './ui/button';
 import { isSameTrack, usePlayer, type PlayerTrack } from '@/lib/player/store';
 import { cn } from '@/lib/utils';
 
@@ -18,13 +17,11 @@ export const PlayEpisodeButton = ({ track, className }: Props) => {
   const isPlaying = isCurrent && playing;
 
   return (
-    <Button
+    <button
       type="button"
-      variant="ghost"
-      size="icon"
       className={cn(
-        'h-11 w-11 shrink-0 rounded-full border border-border/70',
-        isCurrent && 'border-primary text-primary',
+        'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-ink transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface',
+        isCurrent && 'border-brand text-brand',
         className,
       )}
       aria-label={isPlaying ? `Pause ${track.title}` : `Play preview of ${track.title}`}
@@ -32,10 +29,10 @@ export const PlayEpisodeButton = ({ track, className }: Props) => {
       onClick={() => (isCurrent ? toggle() : play(track))}
     >
       {isPlaying ? (
-        <Pause className="h-4 w-4 fill-current" />
+        <Pause className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
       ) : (
-        <Play className="h-4 w-4 fill-current" />
+        <Play className="ml-0.5 h-3 w-3 fill-current" aria-hidden="true" />
       )}
-    </Button>
+    </button>
   );
 };

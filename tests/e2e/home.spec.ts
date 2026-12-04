@@ -20,14 +20,14 @@ test('home page renders hero and search input', async ({ page }) => {
       name: /download podcast mp3s/i,
     }),
   ).toBeVisible();
-  await expect(page.getByPlaceholder('Podcast title')).toBeVisible();
+  await expect(page.getByPlaceholder('Podcast name, or paste an Apple / Spotify / RSS link')).toBeVisible();
 });
 
 test('search shows mocked results', async ({ page }) => {
   await page.goto('/');
-  const input = page.getByPlaceholder('Podcast title');
+  const input = page.getByPlaceholder('Podcast name, or paste an Apple / Spotify / RSS link');
   await input.fill('planet');
-  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
 
   await expect(page.getByText('Planet Money')).toBeVisible();
 });

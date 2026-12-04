@@ -17,7 +17,7 @@ type SocialShareLinksProps = {
 
 export const SocialShareLinks = ({ url, title }: SocialShareLinksProps) => (
   <div className={cn('flex flex-col gap-4')}>
-    <h2>Share on social</h2>
+    <h2 className="text-sm font-semibold text-ink">Share on social</h2>
     <div className={cn('flex w-full gap-4 justify-center')}>
       <FacebookShareButton url={url} aria-label="Share on Facebook Button">
         <FacebookIcon size={32} round />

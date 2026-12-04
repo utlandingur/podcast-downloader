@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
-import { geistSans, geistMono } from '../fonts';
 import { Library } from '@/components/library/library';
+import {
+  LibraryEmpty,
+  LibraryError,
+  LibrarySignedOut,
+} from '@/components/library/libraryStates';
 import { fetchUser } from '@/lib/fetchUser';
 import { getPodcastV2 } from '@/lib/api/podcasts';
-import { PodcastSearchBar } from '@/components/podcastSearchBar';
-import { cn } from '@/lib/utils';
 import { getOptionalSession } from '@/lib/optionalSession';
+import { lookupTrendingPodcasts } from '@/serverActions/lookupTrendingPodcasts';
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
@@ -15,28 +17,31 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+const PageShell = ({ children }: { children: React.ReactNode }) => (
+  <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-6 pb-20 pt-10 text-left">
+    {children}
+  </main>
+);
+
 export default async function PodcastPage() {
   const session = await getOptionalSession();
   const user = session?.user;
 
   if (!user?.email) {
-    redirect('/');
+    return (
+      <PageShell>
+        <LibrarySignedOut />
+      </PageShell>
+    );
   }
 
   const dbUser = await fetchUser(user.email);
   if (dbUser.error) {
     console.error('Error fetching user:', dbUser.error);
-    setTimeout(() => {
-      redirect('/');
-    }, 5000);
     return (
-      <main
-        className={`flex flex-col gap-8 ${geistSans.variable} ${geistMono.variable} antialiased w-dvw h-full items-center justify-center sm:justify-center p-8 sm:px-4 text-center`}
-      >
-        <h1>Hi, {user?.name} </h1>
-        <p>Sorry, there was an error fetching your profile!</p>
-        <p>You will be redirected to the home page in 5 seconds.</p>
-      </main>
+      <PageShell>
+        <LibraryError name={user?.name} />
+      </PageShell>
     );
   }
 
@@ -52,19 +57,16 @@ export default async function PodcastPage() {
     .filter((result) => result.status === 'fulfilled')
     .map((result) => result.value);
 
+  const trending =
+    successfulPodcasts.length === 0 ? await lookupTrendingPodcasts(4) : [];
+
   return (
-    <main
-      className={`flex flex-col gap-8 ${geistSans.variable} ${geistMono.variable} antialiased w-dvw h-full items-center justify-center sm:justify-center p-8 sm:px-4 text-center`}
-    >
-      <h1 className="text-2xl font-semibold">Your library</h1>
+    <PageShell>
       <Library
         favouritePodcasts={successfulPodcasts}
         initialInfo={dbUser.user?.info ?? []}
+        emptyState={<LibraryEmpty trending={trending} />}
       />
-      <div className={cn('flex flex-col items-center gap-4 p-4')}>
-        <h2 className={cn('text-lg')}>Find another podcast</h2>
-        <PodcastSearchBar />
-      </div>
-    </main>
+    </PageShell>
   );
 }

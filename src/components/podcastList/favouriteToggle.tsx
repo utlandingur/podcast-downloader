@@ -16,8 +16,8 @@ export const FavouriteToggle = ({ id }: Props) => {
       key={favourited ? 'favourited' : 'not-favourited'}
       onToggle={toggleFavourite}
       initialValue={favourited}
-      label={'Sort Ascending'}
-      trueIcon={<Heart className="h-4 w-4 fill-foreground" />}
+      label={favourited ? 'Unsubscribe' : 'Subscribe'}
+      trueIcon={<Heart className="h-4 w-4 fill-brand text-brand" />}
       falseIcon={<Heart className="h-4 w-4" />}
     />
   );

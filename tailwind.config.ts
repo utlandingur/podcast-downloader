@@ -10,6 +10,19 @@ export default {
   theme: {
   	extend: {
   		colors: {
+  			// Design-system colours (see globals.css)
+  			surface: { DEFAULT: 'var(--ds-surface)', subtle: 'var(--ds-surface-subtle)', muted: 'var(--ds-surface-muted)' },
+  			line: { DEFAULT: 'var(--ds-border)', strong: 'var(--ds-border-strong)' },
+  			ink: { DEFAULT: 'var(--ds-ink)', muted: 'var(--ds-ink-muted)', subtle: 'var(--ds-ink-subtle)', 'on-dark-muted': 'var(--ds-ink-on-dark-muted)' },
+  			brand: { DEFAULT: 'var(--ds-brand)', strong: 'var(--ds-brand-strong)', tint: 'var(--ds-brand-tint)', 'tint-border': 'var(--ds-brand-tint-border)', soft: 'var(--ds-brand-soft)' },
+  			success: { DEFAULT: 'var(--ds-success)', solid: 'var(--ds-success-solid)', tint: 'var(--ds-success-tint)', surface: 'var(--ds-success-surface)', border: 'var(--ds-success-border)' },
+  			danger: { DEFAULT: 'var(--ds-danger)', solid: 'var(--ds-danger-solid)', tint: 'var(--ds-danger-tint)' },
+  			coffee: { DEFAULT: 'var(--ds-coffee)', surface: 'var(--ds-coffee-surface)', border: 'var(--ds-coffee-border)', ink: 'var(--ds-coffee-ink)' },
+  			inverse: 'var(--ds-inverse-surface)',
+  			'on-inverse': 'var(--ds-on-inverse)',
+  			'on-brand': 'var(--ds-on-brand)',
+  			'on-coffee': 'var(--ds-on-coffee)',
+  			'on-artwork': 'var(--ds-on-artwork)',
   			background: 'hsl(var(--background))',
   			foreground: 'hsl(var(--foreground))',
   			card: {
@@ -51,7 +64,22 @@ export default {
   				'5': 'hsl(var(--chart-5))'
   			}
   		},
+  		fontFamily: {
+  			sans: ['var(--font-geist-sans)', 'Inter', 'system-ui', 'sans-serif'],
+  			mono: ['var(--font-geist-mono)', 'ui-monospace', 'monospace'],
+  		},
+  		boxShadow: {
+  			lift: 'var(--ds-shadow-lift)',
+  			float: 'var(--ds-shadow-float)',
+  		},
+  		maxWidth: {
+  			page: '1240px',
+  		},
   		borderRadius: {
+  			'ds-sm': '10px',
+  			'ds-md': '12px',
+  			'ds-lg': '16px',
+  			'ds-xl': '24px',
   			lg: 'var(--radius)',
   			md: 'calc(var(--radius) - 2px)',
   			sm: 'calc(var(--radius) - 4px)'
