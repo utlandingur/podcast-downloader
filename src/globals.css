@@ -164,3 +164,69 @@ body {
     @apply bg-surface text-ink;
   }
 }
+
+/*
+ * Sideways-scrolling rows: a soft fade on the edges shows there's more (and
+ * phones get no scrollbar). Where scroll-driven animations are supported,
+ * the left fade appears once scrolled and the right one goes at the end.
+ * Set --scroll-fade to the row's side padding.
+ */
+@property --fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 24px;
+}
+.scroll-row {
+  --fade-start: 0px;
+  --fade-end: var(--scroll-fade, 24px);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent
+  );
+}
+/* Phones scroll by swiping, so the bar only takes room there. */
+@media (max-width: 639px) {
+  .scroll-row {
+    scrollbar-width: none;
+  }
+  .scroll-row::-webkit-scrollbar {
+    display: none;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .scroll-row {
+    animation: scroll-row-fade linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+@keyframes scroll-row-fade {
+  0% {
+    --fade-start: 0px;
+    --fade-end: var(--scroll-fade, 24px);
+  }
+  8% {
+    --fade-start: var(--scroll-fade, 24px);
+  }
+  92% {
+    --fade-end: var(--scroll-fade, 24px);
+  }
+  100% {
+    --fade-start: var(--scroll-fade, 24px);
+    --fade-end: 0px;
+  }
+}

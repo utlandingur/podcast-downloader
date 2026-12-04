@@ -364,7 +364,7 @@ export const EpisodesView = ({
             </button>
           </div>
 
-          <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 text-sm text-ink-muted sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+          <div className="scroll-row -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 text-sm text-ink-muted sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[-webkit-mask-image:none] sm:[mask-image:none] sm:[animation:none]">
             <span className="mr-1 hidden shrink-0 sm:inline">Select:</span>
             {newIds.size > 0 && (
               <button type="button" className={cn(chip, 'sm:hidden')} onClick={selectNew}>

@@ -51,7 +51,7 @@ export const RecentlyOpened = () => {
           Clear
         </button>
       </div>
-      <ul className="-mx-1 flex gap-4 overflow-x-auto px-1 pb-1.5">
+      <ul className="scroll-row -mx-6 flex gap-4 overflow-x-auto px-6 pb-1.5">
         {recent.map((podcast) => (
           <li key={podcast.id} className="w-[260px] shrink-0 sm:w-[300px]">
             <Link
