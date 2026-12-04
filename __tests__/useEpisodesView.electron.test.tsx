@@ -48,6 +48,7 @@ describe('useEpisodesView.electron', () => {
       page: query.page,
       perPage: query.perPage,
       capped: false,
+      hasMore: !query.exclude,
     }));
   });
 
@@ -58,6 +59,7 @@ describe('useEpisodesView.electron', () => {
       page: query.page,
       perPage: query.perPage,
       capped: false,
+      hasMore: query.page < 3,
     }));
     const { result } = renderHook(() => useEpisodesView('p1', 120), { wrapper });
     await waitFor(() => expect(result.current.episodesToDisplay).toHaveLength(2));

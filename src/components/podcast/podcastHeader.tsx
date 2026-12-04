@@ -62,6 +62,12 @@ export const PodcastHeader = ({
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  // Back to the search icon once the box closes, so focus isn't lost.
+  const closeSearch = () => {
+    setSearchOpen(false);
+    requestAnimationFrame(() => searchButtonRef.current?.focus());
+  };
   const [artFailed, setArtFailed] = useState(!podcast.image);
   const [updated, setUpdated] = useState<string | null>(null);
 
@@ -159,7 +165,7 @@ export const PodcastHeader = ({
           <div
             className="flex items-center gap-2 sm:hidden"
             onKeyDown={(event) => {
-              if (event.key === 'Escape') setSearchOpen(false);
+              if (event.key === 'Escape') closeSearch();
             }}
           >
             <div className="min-w-0 flex-1">
@@ -175,7 +181,7 @@ export const PodcastHeader = ({
               type="button"
               aria-label="Close search"
               className={roundOnArt}
-              onClick={() => setSearchOpen(false)}
+              onClick={closeSearch}
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -192,6 +198,7 @@ export const PodcastHeader = ({
             PodcastToMp3
           </Link>
           <button
+            ref={searchButtonRef}
             type="button"
             aria-label="Search podcasts"
             className={roundOnArt}

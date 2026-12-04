@@ -271,8 +271,11 @@ export const EpisodesView = ({
 
   const trimmedSearch = searchTerm.trim();
   const shown = episodesToDisplay.length;
+  // The total can be an estimate (the show's own count) until the end.
   const pageSpan = hasMore
-    ? `${shown.toLocaleString('en-GB')} of ${total.toLocaleString('en-GB')}`
+    ? total > shown
+      ? `${shown.toLocaleString('en-GB')} of ${total.toLocaleString('en-GB')}`
+      : shown.toLocaleString('en-GB')
     : null;
   const countLabel = isLoading
     ? 'Loading episodes…'
@@ -610,7 +613,7 @@ export const EpisodesView = ({
                 />
                 {loadMoreFailed && !isLoadingMore && (
                   <p role="alert" className="m-0 text-center text-sm text-danger">
-                    Couldn&apos;t load more episodes. Try again.
+                    Couldn&apos;t load more episodes. Press Load more to try again.
                   </p>
                 )}
                 {hasMore && (
@@ -622,7 +625,7 @@ export const EpisodesView = ({
                   >
                     {isLoadingMore
                       ? 'Loading…'
-                      : `Load ${Math.min(perPage, total - shown)} more`}
+                      : `Load ${total > shown ? Math.min(perPage, total - shown) : perPage} more`}
                   </button>
                 )}
                 {cappedNote && !hasMore && (

@@ -82,9 +82,7 @@ export const useEpisodePages = ({
       ),
     initialPageParam: 1,
     getNextPageParam: (last) =>
-      last.items.length > 0 && last.page * last.perPage < last.total
-        ? last.page + 1
-        : undefined,
+      last.items.length > 0 && last.hasMore ? last.page + 1 : undefined,
     placeholderData: keepPreviousData,
     staleTime: STALE_MS,
   });

@@ -29,6 +29,8 @@ export type EpisodePage = {
   perPage: number;
   /** The show has more episodes than Podcast Index will list. */
   capped: boolean;
+  /** A later page has (or may have) more episodes. */
+  hasMore: boolean;
 };
 
 const clampInt = (value: string | null, min: number, max: number) => {
@@ -132,16 +134,23 @@ export const buildEpisodePage = ({
   const partial = !needsFullList(query) && query.since === undefined;
   // A newest-first page only fetched the newest few: the rest of the count
   // comes from the show's own episode count, until we reach the end.
-  const resolvedTotal =
-    partial && !reachedEnd
-      ? Math.min(Math.max(countHint, fetched.length), PODCAST_INDEX_MAX)
-      : total;
+  // The count can lag the feed (or be missing), so whether there's more
+  // comes from what Podcast Index returned, not from the count.
+  const unknownEnd = partial && !reachedEnd;
+  const resolvedTotal = unknownEnd
+    ? Math.min(Math.max(countHint, fetched.length), PODCAST_INDEX_MAX)
+    : total;
+  const shownSoFar = query.page * query.perPage;
+  const hasMore = unknownEnd
+    ? shownSoFar < PODCAST_INDEX_MAX
+    : shownSoFar < total;
   return {
     items,
     total: resolvedTotal,
     page: query.page,
     perPage: query.perPage,
     capped: countHint > PODCAST_INDEX_MAX,
+    hasMore,
   };
 };
 

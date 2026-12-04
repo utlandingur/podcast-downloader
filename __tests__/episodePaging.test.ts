@@ -59,6 +59,27 @@ describe('buildEpisodePage', () => {
     ).toBe(7);
   });
 
+  test('more pages are offered even when the show count is behind the feed', () => {
+    // Count says 3 (or is missing), but Podcast Index filled the batch.
+    const fetched = episodes.slice(0, 6);
+    for (const countHint of [3, 0]) {
+      expect(
+        buildEpisodePage({ fetched, requested: 6, query: q({ page: 2 }), countHint }),
+      ).toMatchObject({ hasMore: true, total: 6 });
+    }
+    // Fewer than asked for: the end, whatever the count says.
+    expect(
+      buildEpisodePage({ fetched: episodes, requested: 9, query: q({ page: 3 }), countHint: 40 }),
+    ).toMatchObject({ hasMore: false, total: 7 });
+    // Full lists know exactly.
+    expect(
+      buildEpisodePage({ fetched: episodes, requested: 1000, query: q({ sort: 'oldest', page: 2 }), countHint: 0 }).hasMore,
+    ).toBe(true);
+    expect(
+      buildEpisodePage({ fetched: episodes, requested: 1000, query: q({ sort: 'oldest', page: 3 }), countHint: 0 }).hasMore,
+    ).toBe(false);
+  });
+
   test('filtered queries need the whole list and count exactly', () => {
     const query = q({ q: 'episode' });
     expect(episodesToRequest(query)).toBe(1000);

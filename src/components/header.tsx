@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { PodcastSearchBar } from './podcastSearchBar';
@@ -39,6 +39,7 @@ export const Header = () => {
   const user = session?.user;
   // Below md the search box doesn't fit in the bar: an icon opens it below.
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchToggleRef = useRef<HTMLButtonElement>(null);
   // /search has its own box on phones.
   const showSearchToggle = !isHome && pathname !== '/search';
   useEffect(() => setSearchOpen(false), [pathname]);
@@ -65,7 +66,9 @@ export const Header = () => {
             <button
               type="button"
               aria-label={searchOpen ? 'Close search' : 'Search podcasts'}
+              ref={searchToggleRef}
               aria-expanded={searchOpen}
+              aria-controls="header-search"
               onClick={() => setSearchOpen((open) => !open)}
               className={`${navLink} md:hidden`}
             >
@@ -140,9 +143,13 @@ export const Header = () => {
       </nav>
       {showSearchToggle && searchOpen && (
         <div
+          id="header-search"
           className="mx-auto max-w-page px-4 pb-3 sm:px-6 md:hidden"
           onKeyDown={(event) => {
-            if (event.key === 'Escape') setSearchOpen(false);
+            if (event.key === 'Escape') {
+              setSearchOpen(false);
+              searchToggleRef.current?.focus();
+            }
           }}
         >
           <PodcastSearchBar
