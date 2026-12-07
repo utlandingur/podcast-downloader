@@ -144,7 +144,11 @@ export const OpenAudioClient = () => {
         <p className="m-0 max-w-[640px] text-[15px] leading-normal text-ink-muted">
           {BLOCKED_NOTE}
         </p>
-        <SaveSteps kind={kind} highlight={nudge} />
+        <SaveSteps
+          kind={kind}
+          highlight={nudge}
+          insecure={items.some((item) => item.url.startsWith('http:'))}
+        />
         <ul className="m-0 flex w-full list-none flex-col rounded-ds-lg border border-line p-0">
           {items.map((item, index) => (
             <li
@@ -200,7 +204,11 @@ export const OpenAudioClient = () => {
             : 'Right-click the button instead, as below.'
           : ''}
       </p>
-      <SaveSteps kind={kind} highlight={nudge} />
+      <SaveSteps
+        kind={kind}
+        highlight={nudge}
+        insecure={audioUrl.startsWith('http:')}
+      />
       <div className="flex w-full flex-col gap-2">
         <p className="m-0 text-sm font-semibold text-ink-muted">Or listen here</p>
         <audio className="w-full" controls preload="none" src={audioUrl} />

@@ -124,9 +124,12 @@ const StepList = ({ steps }: { steps: string[] }) => (
 export const SaveSteps = ({
   kind,
   highlight,
+  insecure,
 }: {
   kind: BrowserKind | null;
   highlight?: boolean;
+  /** The file's link is plain http, which browsers may warn about. */
+  insecure?: boolean;
 }) => {
   const current = kind ?? 'chromium';
   return (
@@ -140,6 +143,13 @@ export const SaveSteps = ({
         {kind ? `How to save it in ${GUIDES[current].name}` : 'How to save it'}
       </p>
       <StepList steps={GUIDES[current].steps} />
+      {insecure && (
+        <p className="m-0 rounded-ds-md bg-surface-muted px-3 py-2 text-sm leading-normal text-ink">
+          This host uses an older, unencrypted link, so your browser may warn
+          that the download isn&apos;t secure. Choose Keep (or Download anyway)
+          to save it.
+        </p>
+      )}
       <details className="text-sm text-ink-muted">
         <summary className="cursor-pointer py-1 font-medium text-brand-strong">
           Using a different browser?
