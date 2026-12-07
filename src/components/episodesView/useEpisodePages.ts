@@ -120,7 +120,7 @@ export const useEpisodePages = ({
 
   /**
    * Episodes beyond this page, with the current search, sort and filter
-   * (e.g. the newest 20 for bulk download, or every episode of a season).
+   * (e.g. the first 100 for Select all, or every episode of a season).
    */
   const fetchEpisodes = useCallback(
     async (

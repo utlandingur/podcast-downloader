@@ -228,7 +228,7 @@ export const MiniPlayer = () => {
               <p className="m-0 text-xs text-ink-muted" role="status">
                 Can&apos;t play this episode here.{' '}
                 <a
-                  href={getOpenAudioUrl(track.url)}
+                  href={getOpenAudioUrl(track.url, track.title)}
                   target="_blank"
                   rel="noreferrer"
                   className="font-medium text-brand-strong underline underline-offset-4"

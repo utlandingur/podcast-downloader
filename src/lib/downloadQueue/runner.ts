@@ -13,8 +13,8 @@ let active: Active | null = null;
 let started = false;
 
 /** Opens a file in a new tab if the browser still allows a popup right now. */
-export const openInNewTab = (item: Pick<QueueItem, 'key' | 'url'>) => {
-  window.open(getOpenAudioUrl(item.url), '_blank', 'noopener,noreferrer');
+export const openInNewTab = (item: Pick<QueueItem, 'key' | 'url' | 'title'>) => {
+  window.open(getOpenAudioUrl(item.url, item.title), '_blank', 'noopener,noreferrer');
   useDownloadQueue.getState().markOpened(item.key);
 };
 

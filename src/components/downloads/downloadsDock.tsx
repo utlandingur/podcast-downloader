@@ -229,9 +229,8 @@ const QueueRow = ({ item }: { item: QueueItem }) => {
       )}
       {item.status === 'needsOpen' && (
         <p className="m-0 text-xs leading-[1.45] text-ink-muted">
-          This publisher blocks downloads in the browser. Open it in a new tab,
-          then use the ⋮ menu (or Share › Save to Files on iPhone) to save it.
-          The{' '}
+          This publisher blocks downloads from other websites. Press Open: the
+          page that opens shows how to save it in your browser. The{' '}
           <Link
             href="/download"
             className="text-brand-strong underline underline-offset-2"
@@ -242,6 +241,60 @@ const QueueRow = ({ item }: { item: QueueItem }) => {
         </p>
       )}
     </li>
+  );
+};
+
+type GroupProps = {
+  title: string;
+  items: QueueItem[];
+  action?: { label: string; ariaLabel: string; onClick: () => void };
+  /** Shows only the heading, with a Show button. */
+  folded?: boolean;
+  onUnfold?: () => void;
+};
+
+/** One state's items (Needs you, Downloading, Waiting, Downloaded). */
+const QueueGroup = ({ title, items, action, folded, onUnfold }: GroupProps) => {
+  const headingId = useId();
+  if (items.length === 0) return null;
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col">
+      <div className="flex min-h-10 items-center gap-2 border-b border-line">
+        <h3
+          id={headingId}
+          className="m-0 flex-1 text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted"
+        >
+          {title} <span className="font-normal">({items.length})</span>
+        </h3>
+        {folded && onUnfold && (
+          <button
+            type="button"
+            className={cn(pill.text, 'min-h-10 px-2 text-[13px]')}
+            onClick={onUnfold}
+            aria-label={`Show ${items.length} ${title.toLowerCase()} episodes`}
+          >
+            Show
+          </button>
+        )}
+        {action && (
+          <button
+            type="button"
+            className={cn(pill.text, 'min-h-10 px-2 text-[13px] text-ink-muted')}
+            onClick={action.onClick}
+            aria-label={action.ariaLabel}
+          >
+            {action.label}
+          </button>
+        )}
+      </div>
+      {!folded && (
+        <ul className="m-0 flex list-none flex-col p-0">
+          {items.map((item) => (
+            <QueueRow key={item.key} item={item} />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 };
 
@@ -293,11 +346,35 @@ const QueueContents = ({
     (state) => state.thanksDismissedForBatch,
   );
   const folder = useSaveFolder((state) => state.folder);
-  const { pause, resume, clearFinished } = useDownloadQueue.getState();
+  const { pause, resume, clearDone, cancelPending, clearAll } =
+    useDownloadQueue.getState();
+  // "Cancel all" asks once, in place: the first tap turns it into the question.
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [showDone, setShowDone] = useState(false);
 
   const summary = summariseQueue(items);
   const label = describeQueue(summary, paused);
-  const finishedCount = summary.done + summary.needsOpen + summary.failed;
+  const pendingCount = summary.queued + summary.downloading;
+  useEffect(() => {
+    if (!confirmCancel) return;
+    const timer = window.setTimeout(() => setConfirmCancel(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [confirmCancel]);
+  useEffect(() => {
+    if (!summary.active) setConfirmCancel(false);
+  }, [summary.active]);
+
+  const needsYou = items.filter(
+    (item) =>
+      item.status === 'failed' ||
+      item.status === 'needsOpen' ||
+      item.status === 'ready',
+  );
+  const downloading = items.filter((item) => item.status === 'downloading');
+  const waiting = items.filter((item) => item.status === 'queued');
+  const done = items.filter((item) => item.status === 'done');
+  // While others are still going, a long Downloaded list folds away.
+  const foldDone = summary.active && done.length > 3 && !showDone;
   const showThanks =
     !summary.active &&
     summary.ready === 0 &&
@@ -311,8 +388,10 @@ const QueueContents = ({
     paused && summary.active
       ? 'Paused. Press Resume all to carry on.'
       : isIOS()
-        ? 'Keep this tab open while downloading: iPhone pauses downloads in the background. Unfinished items will be waiting when you come back.'
-        : "Files save in the publisher's format (usually MP3). Failed downloads stay here with a Retry button. Unfinished items will be waiting when you come back.";
+        ? 'Keep this tab open while downloading: iPhone pauses downloads in the background.'
+        : "Files save in the publisher's format (usually MP3). Unfinished ones wait here if you leave.";
+
+  const clearingNote = "Clearing the list doesn't delete saved files.";
 
   return (
     <>
@@ -324,13 +403,40 @@ const QueueContents = ({
           >
             Downloads
           </h2>
-          {summary.active && (
+          {summary.active && !confirmCancel && (
             <button
               type="button"
               className={pill.text}
               onClick={paused ? resume : pause}
             >
               {paused ? 'Resume all' : 'Pause all'}
+            </button>
+          )}
+          {summary.active && (
+            <button
+              type="button"
+              className={cn(pill.text, confirmCancel ? 'text-danger' : 'text-ink-muted')}
+              onClick={() => {
+                if (!confirmCancel) {
+                  setConfirmCancel(true);
+                  return;
+                }
+                setConfirmCancel(false);
+                cancelPending();
+              }}
+            >
+              {confirmCancel
+                ? `Cancel ${pendingCount === 1 ? 'download' : `${pendingCount} downloads`}?`
+                : 'Cancel all'}
+            </button>
+          )}
+          {!summary.active && (
+            <button
+              type="button"
+              className={cn(pill.text, 'text-ink-muted')}
+              onClick={clearAll}
+            >
+              Clear all
             </button>
           )}
           {onClose && (
@@ -350,7 +456,7 @@ const QueueContents = ({
         </div>
         <p className="m-0 text-[13px] text-ink-muted">{label}</p>
       </div>
-      {(finishedCount > 0 || showFolder) && (
+      {showFolder && (
         <div className="-my-2 flex flex-wrap items-center gap-x-2">
           {showFolder &&
             (folder ? (
@@ -374,27 +480,38 @@ const QueueContents = ({
                 Save into a folder
               </button>
             ))}
-          {finishedCount > 0 && (
-            <button
-              type="button"
-              className={cn(pill.text, 'ml-auto px-0 text-ink-muted')}
-              onClick={clearFinished}
-            >
-              Clear finished
-            </button>
-          )}
         </div>
       )}
       <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1">
         {showThanks && <ThanksCard done={summary.done} />}
-        <ul className="m-0 flex list-none flex-col p-0">
-          {items.map((item) => (
-            <QueueRow key={item.key} item={item} />
-          ))}
-        </ul>
+        <QueueGroup title="Needs you" items={needsYou} />
+        <QueueGroup title="Downloading" items={downloading} />
+        <QueueGroup
+          title="Waiting"
+          items={waiting}
+          action={{
+            label: 'Remove all',
+            ariaLabel: 'Remove all waiting episodes',
+            onClick: () => {
+              const { remove } = useDownloadQueue.getState();
+              for (const item of waiting) remove(item.key);
+            },
+          }}
+        />
+        <QueueGroup
+          title="Downloaded"
+          items={done}
+          folded={foldDone}
+          onUnfold={() => setShowDone(true)}
+          action={{
+            label: 'Clear',
+            ariaLabel: 'Clear downloaded episodes from this list',
+            onClick: clearDone,
+          }}
+        />
       </div>
       <p className="m-0 border-t border-line pt-3 text-[13px] leading-normal text-ink-muted">
-        {footnote}
+        {footnote} {clearingNote}
       </p>
     </>
   );
@@ -453,6 +570,38 @@ export const DownloadsDock = () => {
   const [announcement, setAnnouncement] = useState('');
   const previous = useRef<QueueSummary | null>(null);
   const headingId = useId();
+  const pillRef = useRef<HTMLButtonElement | null>(null);
+  const sheetRef = useRef<HTMLElement | null>(null);
+  // Set when the list was opened from the pill, so focus moves into it and
+  // comes back on close. (A finished batch opens it without taking focus.)
+  const openedByUser = useRef(false);
+  const returnFocus = useRef(false);
+
+  useEffect(() => {
+    if (expanded) {
+      if (openedByUser.current) sheetRef.current?.focus();
+      openedByUser.current = false;
+      // Escape closes the list (the sheet on phones, the card elsewhere).
+      const onKey = (event: KeyboardEvent) => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        returnFocus.current = Boolean(
+          sheetRef.current?.contains(document.activeElement),
+        );
+        setExpanded(false);
+      };
+      document.addEventListener('keydown', onKey);
+      return () => document.removeEventListener('keydown', onKey);
+    }
+    if (returnFocus.current) pillRef.current?.focus();
+    returnFocus.current = false;
+  }, [expanded, setExpanded]);
+
+  const close = () => {
+    returnFocus.current = Boolean(
+      sheetRef.current?.contains(document.activeElement),
+    );
+    setExpanded(false);
+  };
 
   useEffect(() => {
     setMounted(true);
@@ -525,7 +674,7 @@ export const DownloadsDock = () => {
           aria-label="Close downloads"
           tabIndex={-1}
           className="fixed inset-0 z-50 bg-[rgba(2,6,23,0.55)] sm:hidden"
-          onClick={() => setExpanded(false)}
+          onClick={close}
         />
       )}
       <div
@@ -541,8 +690,10 @@ export const DownloadsDock = () => {
       >
         {expanded ? (
           <section
+            ref={sheetRef}
+            tabIndex={-1}
             aria-labelledby={headingId}
-            className="pointer-events-auto fixed inset-x-0 bottom-0 flex max-h-[85dvh] flex-col gap-3 rounded-t-ds-xl border border-line bg-surface px-4 pb-[calc(1.125rem+env(safe-area-inset-bottom,0px))] pt-2.5 text-left shadow-float sm:static sm:max-h-[min(70vh,560px)] sm:w-full sm:max-w-md sm:rounded-ds-lg sm:p-[18px]"
+            className="pointer-events-auto outline-none fixed inset-x-0 bottom-0 flex max-h-[85dvh] flex-col gap-3 rounded-t-ds-xl border border-line bg-surface px-4 pb-[calc(1.125rem+env(safe-area-inset-bottom,0px))] pt-2.5 text-left shadow-float sm:static sm:max-h-[min(70vh,560px)] sm:w-full sm:max-w-md sm:rounded-ds-lg sm:p-[18px]"
           >
             <span
               aria-hidden="true"
@@ -550,14 +701,18 @@ export const DownloadsDock = () => {
             />
             <QueueContents
               headingId={headingId}
-              onClose={() => setExpanded(false)}
+              onClose={close}
               headingClassName="text-xl sm:text-[17px]"
             />
           </section>
         ) : (
           <button
+            ref={pillRef}
             type="button"
-            onClick={() => setExpanded(true)}
+            onClick={() => {
+              openedByUser.current = true;
+              setExpanded(true);
+            }}
             aria-label={`Downloads: ${label}. Show list`}
             aria-expanded={false}
             className="pointer-events-auto flex min-h-14 w-full items-center gap-3 rounded-full bg-inverse py-2 pl-2 pr-2.5 text-left text-on-inverse shadow-float focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 sm:w-auto sm:max-w-[420px]"

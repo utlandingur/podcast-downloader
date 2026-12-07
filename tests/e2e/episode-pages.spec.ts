@@ -71,6 +71,25 @@ test('shift-click selects and deselects a range', async ({ page }) => {
   await expect(page.getByText('49 episodes selected')).toBeVisible();
 });
 
+test('select all reaches past the loaded episodes, up to 100', async ({ page }) => {
+  await page.goto('/podcasts/v2/456');
+  await expect(checkbox(page, 120)).toBeVisible();
+  await page.getByRole('button', { name: /^(Select all|All)$/ }).click();
+  const bar = page.getByRole('region', { name: 'Selected episodes' });
+  await expect(bar.getByText('100 episodes selected')).toBeVisible();
+  await expect(bar.getByText(/100 is the most at once/)).toBeVisible();
+  await expect(bar.getByText("That's the limit")).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Bulk download' })).toHaveCount(0);
+
+  // Rows loaded later show as ticked; the 101st isn't.
+  await page.getByRole('button', { name: 'Load 50 more' }).click();
+  await page.getByRole('button', { name: 'Load 20 more' }).click();
+  await expect(checkbox(page, 21)).toBeChecked();
+  await expect(checkbox(page, 20)).not.toBeChecked();
+  await checkbox(page, 20).click();
+  await expect(checkbox(page, 20)).not.toBeChecked();
+});
+
 test('on phones the search icon opens a search box in place', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/podcasts/v2/456');

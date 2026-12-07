@@ -14,16 +14,6 @@ import { PODCAST_INDEX_MAX } from '@/lib/episodePaging';
 import { useDownloadQueue, type QueueInput } from '@/lib/downloadQueue/store';
 import { SelectionBar, hasAcceptedBulkTerms, acceptBulkTerms } from './selectionBar';
 import { formatEpisodeFilename } from '@/lib/formatEpisodeFilename';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { useUserStore } from '@/hooks/useUserStore';
 
 export type EpisodesHeaderHelpers = {
@@ -43,11 +33,7 @@ type Props = {
   renderHeader?: (helpers: EpisodesHeaderHelpers) => ReactNode;
 };
 
-// Default number of episodes pre-filled for bulk download. Kept small to avoid
-// overwhelming users or the UI with very large initial batches.
-const BULK_DOWNLOAD_LIMIT = 10;
-// Hard upper safety cap on bulk downloads to avoid very large multi-download
-// operations that could strain browser, network, or backend resources.
+// Most episodes one selection (and so one batch of downloads) can hold.
 const BULK_DOWNLOAD_MAX = 100;
 // Batches bigger than this (by the publisher's declared sizes) ask first.
 const LARGE_BATCH_BYTES = 500_000_000;
@@ -80,20 +66,6 @@ export const EpisodesView = ({
     retry,
     fetchEpisodes,
   } = useEpisodesView(podcastId, episodeCount);
-
-  const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
-  const maxBulkCount = Math.min(BULK_DOWNLOAD_MAX, total);
-  const defaultBulkCount =
-    maxBulkCount > 0 ? Math.min(BULK_DOWNLOAD_LIMIT, maxBulkCount) : 0;
-  const [bulkCountInput, setBulkCountInput] = useState(
-    defaultBulkCount ? `${defaultBulkCount}` : '',
-  );
-
-  useEffect(() => {
-    if (!bulkDialogOpen) {
-      setBulkCountInput(defaultBulkCount ? `${defaultBulkCount}` : '');
-    }
-  }, [bulkDialogOpen, defaultBulkCount]);
 
   // Selected episodes, kept with their details so a selection can span pages.
   const [selected, setSelected] = useState<ReadonlyMap<number, PodcastEpisodeV2>>(
@@ -213,8 +185,25 @@ export const EpisodesView = ({
     return true;
   };
 
-  const selectAllShown = () =>
-    selectEpisodes(episodesToDisplay.map(({ episode }) => episode));
+  // Every episode in the current view (search and filters applied), up to
+  // the limit, including ones not loaded yet.
+  const [selectingAll, setSelectingAll] = useState(false);
+  const selectAll = async () => {
+    const shownEpisodes = episodesToDisplay.map(({ episode }) => episode);
+    if (!hasMore || shownEpisodes.length >= BULK_DOWNLOAD_MAX) {
+      selectEpisodes(shownEpisodes);
+      return;
+    }
+    setSelectingAll(true);
+    try {
+      const items = await fetchEpisodes({ perPage: BULK_DOWNLOAD_MAX });
+      selectEpisodes(items.map(({ episode }) => episode));
+    } catch {
+      selectEpisodes(shownEpisodes);
+    } finally {
+      setSelectingAll(false);
+    }
+  };
 
   // Episodes out since the last visit, on any page.
   const [newEpisodes, setNewEpisodes] = useState<PodcastEpisodeV2[]>([]);
@@ -296,12 +285,6 @@ export const EpisodesView = ({
         : 'bg-surface text-ink-muted hover:bg-surface-subtle hover:text-ink',
     );
 
-  const parsedBulkCount = Number.parseInt(bulkCountInput, 10);
-  const isBulkCountValid =
-    Number.isFinite(parsedBulkCount) &&
-    parsedBulkCount >= 1 &&
-    parsedBulkCount <= maxBulkCount;
-
   return (
     <>
       {renderHeader?.({ newCount: newIds.size, selectNew })}
@@ -377,11 +360,11 @@ export const EpisodesView = ({
             <button
               type="button"
               className={chip}
-              onClick={selectAllShown}
-              disabled={isLoading || episodesToDisplay.length === 0}
+              onClick={() => void selectAll()}
+              disabled={isLoading || selectingAll || episodesToDisplay.length === 0}
             >
-              <span className="sm:hidden">{hasMore ? 'Select shown' : 'Select all'}</span>
-              <span className="hidden sm:inline">All shown</span>
+              <span className="sm:hidden">Select all</span>
+              <span className="hidden sm:inline">All</span>
             </button>
             {newIds.size > 0 && (
               <button type="button" className={cn(chip, 'hidden sm:inline-flex')} onClick={selectNew}>
@@ -416,105 +399,6 @@ export const EpisodesView = ({
                 Season {latestSeason}
               </button>
             )}
-            <Dialog
-              open={bulkDialogOpen}
-              onOpenChange={(open) => {
-                setBulkDialogOpen(open);
-              }}
-            >
-              <DialogTrigger asChild>
-                <button
-                  type="button"
-                  className={chip}
-                  disabled={isLoading || maxBulkCount === 0}
-                >
-                  Bulk download
-                </button>
-              </DialogTrigger>
-              <DialogContent className="rounded-ds-xl border-line bg-surface text-ink sm:rounded-ds-xl">
-                <DialogHeader>
-                  <DialogTitle className="text-xl font-semibold text-ink">
-                    Bulk download
-                  </DialogTitle>
-                  <DialogDescription className="text-sm leading-relaxed text-ink-muted">
-                    Download the top episodes from the current view (filters
-                    applied). Max {maxBulkCount}, up to {BULK_DOWNLOAD_MAX}.
-                    <br />
-                    <br />
-                    They&apos;re added to Downloads and saved one at a time, so
-                    you can keep browsing. Any the publisher blocks will be
-                    ready to open in a new tab.
-                    <br />
-                    <br />
-                    <strong className="text-ink">
-                      By using bulk download, you confirm you have found, read
-                      and will respect the podcast host&apos;s terms. Personal
-                      use only.
-                    </strong>
-                  </DialogDescription>
-                </DialogHeader>
-                <div className="grid gap-2">
-                  <label className="text-sm font-medium text-ink" htmlFor="bulk-count">
-                    How many episodes?
-                  </label>
-                  <Input
-                    id="bulk-count"
-                    type="number"
-                    min={1}
-                    max={maxBulkCount}
-                    value={bulkCountInput}
-                    onChange={(e) => setBulkCountInput(e.target.value)}
-                    aria-invalid={!isBulkCountValid}
-                    aria-describedby="bulk-count-error"
-                    className="h-11 rounded-ds-md border-line-strong bg-surface text-base text-ink shadow-none focus-visible:border-brand focus-visible:ring-brand"
-                  />
-                  <p
-                    id="bulk-count-error"
-                    className={cn(
-                      'm-0 text-xs text-danger',
-                      isBulkCountValid && 'sr-only',
-                    )}
-                  >
-                    Enter a number between 1 and {maxBulkCount}, up to{' '}
-                    {BULK_DOWNLOAD_MAX}.
-                  </p>
-                </div>
-                <DialogFooter className="gap-2">
-                  <button
-                    type="button"
-                    className={pill.secondary}
-                    onClick={() => setBulkDialogOpen(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className={pill.primary}
-                    disabled={isLoading || !isBulkCountValid}
-                    onClick={async () => {
-                      if (!isBulkCountValid) return;
-                      setBulkDialogOpen(false);
-                      const requestedCount = Math.min(
-                        parsedBulkCount,
-                        maxBulkCount,
-                      );
-                      acceptBulkTerms();
-                      try {
-                        addToDownloads(
-                          await fetchEpisodes({ perPage: requestedCount }),
-                        );
-                      } catch {
-                        window.alert(
-                          "Couldn't load those episodes. Please try again.",
-                        );
-                      }
-                    }}
-                  >
-                    Add to Downloads
-                  </button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
             {selectedIds.size > 0 && (
               <button
                 type="button"
@@ -641,6 +525,7 @@ export const EpisodesView = ({
       </div>
       <SelectionBar
         items={selectedItems}
+        max={BULK_DOWNLOAD_MAX}
         needsTerms={!hasAcceptedBulkTerms()}
         onClear={clearSelection}
         onDownload={() => {

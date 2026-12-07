@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { cn } from '@/lib/utils';
 import { useSearchParams } from 'next/navigation';
-import { AudioPlayerCard } from '@/components/audioPlayerCard';
+import { SaveLink, SaveSteps, useBrowserKind } from './saveSteps';
 
 type BatchItem = {
   title: string;
@@ -79,10 +80,22 @@ const useBatchItems = (batchKey: string | null) => {
   return state;
 };
 
+const BLOCKED_NOTE =
+  "This podcast's host doesn't let other websites download its files, so save it from your browser's link menu instead.";
+
 export const OpenAudioClient = () => {
   const searchParams = useSearchParams();
   const batchKey = searchParams.get('batch');
   const batchState = useBatchItems(batchKey);
+  const kind = useBrowserKind();
+  // A plain click on the file only plays it: point at the steps instead.
+  const [nudge, setNudge] = useState(false);
+  useEffect(() => {
+    if (!nudge) return;
+    const timer = window.setTimeout(() => setNudge(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [nudge]);
+  const title = searchParams.get('title')?.slice(0, 300) || null;
 
   const audioUrl = useMemo(
     () => getAudioUrl(searchParams.get('url')),
@@ -103,8 +116,8 @@ export const OpenAudioClient = () => {
         <main className="mx-auto flex min-h-[60vh] w-full max-w-2xl flex-col items-center justify-center gap-3 px-6 py-12 text-center">
           <h1 className="text-[22px] font-bold tracking-[-0.02em]">Download list expired</h1>
           <p className="max-w-[440px] text-[15px] leading-normal text-ink-muted">
-            This list is more than a day old. Please run the bulk download
-            again to regenerate it.
+            This list is more than a day old. Go back to the show, select the
+            episodes again and press Download.
           </p>
           <BackHome />
         </main>
@@ -127,24 +140,30 @@ export const OpenAudioClient = () => {
 
     return (
       <main className="mx-auto flex min-h-[60vh] w-full max-w-3xl flex-col items-start gap-4 px-6 pb-20 pt-10 text-left">
-        <h1 className="text-[28px] font-bold tracking-[-0.02em]">Manual downloads</h1>
-        <p className="max-w-[640px] text-[15px] leading-normal text-ink-muted">
-          Some downloads need a manual step. Use the player controls or open
-          the file directly to download.
-
-          Chrome on desktop has 3 dots menu in the audio player with a download
-          option.
+        <h1 className="text-[28px] font-bold tracking-[-0.02em]">Save these episodes</h1>
+        <p className="m-0 max-w-[640px] text-[15px] leading-normal text-ink-muted">
+          {BLOCKED_NOTE}
         </p>
-        <div className="max-h-[70vh] w-full overflow-y-auto rounded-ds-lg border border-line p-3">
+        <SaveSteps
+          kind={kind}
+          highlight={nudge}
+          insecure={items.some((item) => item.url.startsWith('http:'))}
+        />
+        <ul className="m-0 flex w-full list-none flex-col rounded-ds-lg border border-line p-0">
           {items.map((item, index) => (
-            <AudioPlayerCard
+            <li
               key={`${item.url}-${index}`}
-              title={item.title}
-              url={item.url}
-              compact
-            />
+              className="flex flex-col gap-3 border-b border-line p-4 last:border-b-0"
+            >
+              <p className="m-0 text-sm font-semibold text-ink">{item.title}</p>
+              <SaveLink
+                url={item.url}
+                className="self-start"
+                onPlainClick={() => setNudge(true)}
+              />
+            </li>
           ))}
-        </div>
+        </ul>
         <BackHome />
       </main>
     );
@@ -164,14 +183,43 @@ export const OpenAudioClient = () => {
 
   return (
     <main className="mx-auto flex min-h-[60vh] w-full max-w-2xl flex-col items-start gap-4 px-6 pb-20 pt-10 text-left">
-      <h1 className="text-[28px] font-bold tracking-[-0.02em]">Episode player</h1>
-      <p className="max-w-[640px] text-[15px] leading-normal text-ink-muted">
-        Some hosts block direct downloads. Use the three-dot menu in the player
-        to download if needed.
+      <h1 className="m-0 text-[26px] font-bold leading-tight tracking-[-0.02em] sm:text-[28px]">
+        {title ?? 'Save this episode'}
+      </h1>
+      <p className="m-0 max-w-[640px] text-[15px] leading-normal text-ink-muted">
+        {BLOCKED_NOTE}
       </p>
-      <div className="w-full">
-        <AudioPlayerCard title="Now playing" url={audioUrl} />
+      <SaveLink
+        url={audioUrl}
+        className="w-full sm:w-auto"
+        onPlainClick={() => setNudge(true)}
+      />
+      <p
+        role="status"
+        className={cn('m-0 -mt-2 text-sm text-brand-strong', !nudge && 'sr-only')}
+      >
+        {nudge
+          ? kind === 'ios' || kind === 'ios-other' || kind === 'android'
+            ? 'Touch and hold the button instead, as below.'
+            : 'Right-click the button instead, as below.'
+          : ''}
+      </p>
+      <SaveSteps
+        kind={kind}
+        highlight={nudge}
+        insecure={audioUrl.startsWith('http:')}
+      />
+      <div className="flex w-full flex-col gap-2">
+        <p className="m-0 text-sm font-semibold text-ink-muted">Or listen here</p>
+        <audio className="w-full" controls preload="none" src={audioUrl} />
       </div>
+      <p className="m-0 text-sm text-ink-muted">
+        The{' '}
+        <Link href="/download" className="text-brand-strong underline underline-offset-2">
+          desktop app
+        </Link>{' '}
+        saves episodes like this one directly.
+      </p>
       <BackHome />
     </main>
   );

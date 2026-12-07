@@ -3,7 +3,7 @@ import type {
   PodcastEpisode,
   PodcastV2,
 } from '@/types/podcasts';
-import { apiGet } from '@/lib/api/request';
+import { apiGet, apiPost } from '@/lib/api/request';
 import {
   toEpisodePageParams,
   type EpisodePage,
@@ -70,10 +70,20 @@ export const getEpisodePage = async (
   /** The show's episode count, used as the total until the end is reached. */
   countHint?: number,
 ): Promise<EpisodePage> => {
-  const params = toEpisodePageParams(query);
-  params.set('id', id);
-  if (countHint) params.set('count', String(countHint));
-  const res = await apiGet<EpisodePage>(`/api/episodes?${params.toString()}`);
+  // Hidden episodes go in a POST body: hundreds of ids won't fit in an address.
+  let res;
+  if (query.exclude?.length) {
+    res = await apiPost<EpisodePage>('/api/episodes', {
+      id,
+      count: countHint || undefined,
+      query,
+    });
+  } else {
+    const params = toEpisodePageParams(query);
+    params.set('id', id);
+    if (countHint) params.set('count', String(countHint));
+    res = await apiGet<EpisodePage>(`/api/episodes?${params.toString()}`);
+  }
   if (!res.ok || !res.data) {
     throw new Error('Failed to fetch episodes');
   }
