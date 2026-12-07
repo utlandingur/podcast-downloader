@@ -55,7 +55,12 @@ type QueueActions = {
   retry: (key: string) => void;
   markOpened: (key: string) => void;
   remove: (key: string) => void;
-  clearFinished: () => void;
+  /** Removes downloaded items (not failed or still-to-open ones). */
+  clearDone: () => void;
+  /** Stops the current download and removes everything waiting. */
+  cancelPending: () => void;
+  /** Empties the list. Saved files stay on the device. */
+  clearAll: () => void;
   pause: () => void;
   resume: () => void;
   setExpanded: (expanded: boolean) => void;
@@ -209,10 +214,20 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
           items: state.items.filter((item) => item.key !== key),
         })),
 
-      clearFinished: () =>
+      clearDone: () =>
         set((state) => ({
-          items: state.items.filter((item) => !isFinished(item.status)),
+          items: state.items.filter((item) => item.status !== 'done'),
         })),
+
+      cancelPending: () =>
+        set((state) => ({
+          items: state.items.filter(
+            (item) => item.status !== 'queued' && item.status !== 'downloading',
+          ),
+          paused: false,
+        })),
+
+      clearAll: () => set({ items: [], paused: false, expanded: false }),
 
       pause: () => set({ paused: true }),
       resume: () => set({ paused: false }),

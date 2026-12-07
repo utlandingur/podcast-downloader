@@ -70,6 +70,28 @@ describe('download queue store', () => {
     expect(statuses).toEqual(['queued', 'queued']);
   });
 
+  test('clear and cancel only touch their own states', () => {
+    const queue = useDownloadQueue.getState();
+    queue.enqueue(['1', '2', '3', '4', '5'].map(input));
+    const q = () => useDownloadQueue.getState();
+    q().finish('p1:1', 'done');
+    q().finish('p1:2', 'failed');
+    q().finish('p1:3', 'needsOpen');
+    q().start('p1:4');
+    const statuses = () => q().items.map((i) => `${i.episodeId}:${i.status}`);
+
+    q().clearDone();
+    expect(statuses()).toEqual(['2:failed', '3:needsOpen', '4:downloading', '5:queued']);
+
+    q().pause();
+    q().cancelPending();
+    expect(statuses()).toEqual(['2:failed', '3:needsOpen']);
+    expect(q().paused).toBe(false);
+
+    q().clearAll();
+    expect(q().items).toEqual([]);
+  });
+
   test('a new batch after everything finished bumps batchId', () => {
     const queue = useDownloadQueue.getState();
     queue.enqueue([input('1')]);

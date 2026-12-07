@@ -121,7 +121,7 @@ export const DownloadPodcastButton = ({
           </Button>
         </Link>
         <div className="text-[0.7rem] text-center self-center text-muted-foreground">
-          Click three dots and press download.
+          The page that opened shows how to save it.
         </div>
       </div>
     );
