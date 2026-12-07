@@ -103,8 +103,8 @@ export const OpenAudioClient = () => {
         <main className="mx-auto flex min-h-[60vh] w-full max-w-2xl flex-col items-center justify-center gap-3 px-6 py-12 text-center">
           <h1 className="text-[22px] font-bold tracking-[-0.02em]">Download list expired</h1>
           <p className="max-w-[440px] text-[15px] leading-normal text-ink-muted">
-            This list is more than a day old. Please run the bulk download
-            again to regenerate it.
+            This list is more than a day old. Go back to the show, select the
+            episodes again and press Download.
           </p>
           <BackHome />
         </main>

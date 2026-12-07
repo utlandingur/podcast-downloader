@@ -109,7 +109,7 @@ export const Header = () => {
                 href="/profile"
                 aria-label="Your library (signed in)"
                 title="Signed in · synced across devices"
-                className="ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-inverse text-sm font-semibold text-on-inverse no-underline"
+                className="ml-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-inverse text-sm font-semibold text-on-inverse no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               >
                 {initial}
               </Link>
@@ -117,9 +117,9 @@ export const Header = () => {
                 type="button"
                 onClick={() => signOut()}
                 aria-label="Sign out"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:text-ink"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
               >
-                <LogOut className="h-4 w-4" />
+                <LogOut aria-hidden="true" className="h-4 w-4" />
               </button>
             </>
           ) : (

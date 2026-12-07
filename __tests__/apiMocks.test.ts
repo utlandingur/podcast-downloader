@@ -4,7 +4,10 @@
 import { NextRequest } from 'next/server';
 import { GET as searchGet } from '../src/app/api/search/route';
 import { GET as podcastGet } from '../src/app/api/podcast/route';
-import { GET as episodesGet } from '../src/app/api/episodes/route';
+import {
+  GET as episodesGet,
+  POST as episodesPost,
+} from '../src/app/api/episodes/route';
 
 const makeReq = (url: string) => new NextRequest(url, { method: 'GET' });
 
@@ -76,6 +79,30 @@ describe('E2E mocks for API routes', () => {
     const data = await res.json();
     expect(data.total).toBe(1);
     expect(data.items[0].title).toBe('Episode Two');
+  });
+
+  test('episodes POST hides the listed ids, however many', async () => {
+    const exclude = ['1', ...Array.from({ length: 2000 }, (_, i) => `${9e9 + i}`)];
+    const res = await episodesPost(
+      new NextRequest('http://localhost/api/episodes', {
+        method: 'POST',
+        body: JSON.stringify({ id: '123', query: { page: 1, perPage: 50, exclude } }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.total).toBe(1);
+    expect(data.items.map((e: { id: number }) => e.id)).toEqual([2]);
+  });
+
+  test('episodes POST without a page is refused', async () => {
+    const res = await episodesPost(
+      new NextRequest('http://localhost/api/episodes', {
+        method: 'POST',
+        body: JSON.stringify({ id: '123', query: {} }),
+      }),
+    );
+    expect(res.status).toBe(400);
   });
 
   test('episodes returns 400 when missing id', async () => {

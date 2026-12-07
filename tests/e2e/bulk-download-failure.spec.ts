@@ -21,8 +21,11 @@ test('blocked episodes wait in Downloads with an Open button', async ({
 
   await page.goto('/podcasts/v2/123');
 
-  await page.getByRole('button', { name: 'Bulk download' }).click();
-  await page.getByRole('button', { name: 'Add to Downloads' }).click();
+  await page.getByRole('button', { name: /^(Select all|All)$/ }).click();
+  const bar = page.getByRole('region', { name: 'Selected episodes' });
+  await expect(bar.getByText('2 episodes selected')).toBeVisible();
+  await bar.getByRole('checkbox').check();
+  await bar.getByRole('button', { name: 'Download 2 episodes' }).click();
 
   const downloads = page.getByRole('region', { name: 'Downloads' });
   await expect(

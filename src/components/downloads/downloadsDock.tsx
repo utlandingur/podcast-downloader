@@ -453,6 +453,38 @@ export const DownloadsDock = () => {
   const [announcement, setAnnouncement] = useState('');
   const previous = useRef<QueueSummary | null>(null);
   const headingId = useId();
+  const pillRef = useRef<HTMLButtonElement | null>(null);
+  const sheetRef = useRef<HTMLElement | null>(null);
+  // Set when the list was opened from the pill, so focus moves into it and
+  // comes back on close. (A finished batch opens it without taking focus.)
+  const openedByUser = useRef(false);
+  const returnFocus = useRef(false);
+
+  useEffect(() => {
+    if (expanded) {
+      if (openedByUser.current) sheetRef.current?.focus();
+      openedByUser.current = false;
+      // Escape closes the list (the sheet on phones, the card elsewhere).
+      const onKey = (event: KeyboardEvent) => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        returnFocus.current = Boolean(
+          sheetRef.current?.contains(document.activeElement),
+        );
+        setExpanded(false);
+      };
+      document.addEventListener('keydown', onKey);
+      return () => document.removeEventListener('keydown', onKey);
+    }
+    if (returnFocus.current) pillRef.current?.focus();
+    returnFocus.current = false;
+  }, [expanded, setExpanded]);
+
+  const close = () => {
+    returnFocus.current = Boolean(
+      sheetRef.current?.contains(document.activeElement),
+    );
+    setExpanded(false);
+  };
 
   useEffect(() => {
     setMounted(true);
@@ -525,7 +557,7 @@ export const DownloadsDock = () => {
           aria-label="Close downloads"
           tabIndex={-1}
           className="fixed inset-0 z-50 bg-[rgba(2,6,23,0.55)] sm:hidden"
-          onClick={() => setExpanded(false)}
+          onClick={close}
         />
       )}
       <div
@@ -541,8 +573,10 @@ export const DownloadsDock = () => {
       >
         {expanded ? (
           <section
+            ref={sheetRef}
+            tabIndex={-1}
             aria-labelledby={headingId}
-            className="pointer-events-auto fixed inset-x-0 bottom-0 flex max-h-[85dvh] flex-col gap-3 rounded-t-ds-xl border border-line bg-surface px-4 pb-[calc(1.125rem+env(safe-area-inset-bottom,0px))] pt-2.5 text-left shadow-float sm:static sm:max-h-[min(70vh,560px)] sm:w-full sm:max-w-md sm:rounded-ds-lg sm:p-[18px]"
+            className="pointer-events-auto outline-none fixed inset-x-0 bottom-0 flex max-h-[85dvh] flex-col gap-3 rounded-t-ds-xl border border-line bg-surface px-4 pb-[calc(1.125rem+env(safe-area-inset-bottom,0px))] pt-2.5 text-left shadow-float sm:static sm:max-h-[min(70vh,560px)] sm:w-full sm:max-w-md sm:rounded-ds-lg sm:p-[18px]"
           >
             <span
               aria-hidden="true"
@@ -550,14 +584,18 @@ export const DownloadsDock = () => {
             />
             <QueueContents
               headingId={headingId}
-              onClose={() => setExpanded(false)}
+              onClose={close}
               headingClassName="text-xl sm:text-[17px]"
             />
           </section>
         ) : (
           <button
+            ref={pillRef}
             type="button"
-            onClick={() => setExpanded(true)}
+            onClick={() => {
+              openedByUser.current = true;
+              setExpanded(true);
+            }}
             aria-label={`Downloads: ${label}. Show list`}
             aria-expanded={false}
             className="pointer-events-auto flex min-h-14 w-full items-center gap-3 rounded-full bg-inverse py-2 pl-2 pr-2.5 text-left text-on-inverse shadow-float focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 sm:w-auto sm:max-w-[420px]"

@@ -25,6 +25,8 @@ export const acceptBulkTerms = () => {
 
 type Props = {
   items: EpisodeListItem[];
+  /** Most episodes one selection can hold. */
+  max: number;
   needsTerms: boolean;
   onClear: () => void;
   onDownload: () => void;
@@ -42,10 +44,9 @@ const estimateSize = (items: EpisodeListItem[]) => {
 
 /**
  * Floating bar shown while episodes are selected. Downloading two or more for
- * the first time needs the personal-use agreement ticked, as the bulk download
- * dialog always required.
+ * the first time needs the personal-use agreement ticked.
  */
-export const SelectionBar = ({ items, needsTerms, onClear, onDownload }: Props) => {
+export const SelectionBar = ({ items, max, needsTerms, onClear, onDownload }: Props) => {
   const [agreed, setAgreed] = useState(false);
   const barRef = useRef<HTMLDivElement | null>(null);
   const termsId = useId();
@@ -96,10 +97,19 @@ export const SelectionBar = ({ items, needsTerms, onClear, onDownload }: Props) 
           <p className="m-0 text-[15px] font-semibold sm:text-base" aria-live="polite">
             {count} {count === 1 ? 'episode' : 'episodes'} selected
           </p>
-          {size && (
+          {count >= max ? (
             <span className="text-xs text-ink-on-dark-muted sm:text-sm">
-              ≈ {size}
+              <span className="sm:hidden">That&apos;s the limit</span>
+              <span className="hidden sm:inline">
+                {max} is the most at once. Download these, then select more.
+              </span>
             </span>
+          ) : (
+            size && (
+              <span className="text-xs text-ink-on-dark-muted sm:text-sm">
+                ≈ {size}
+              </span>
+            )
           )}
         </div>
         {askTerms && (
