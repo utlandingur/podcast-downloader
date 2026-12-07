@@ -45,7 +45,9 @@ test('on phones Escape closes the Downloads sheet and returns focus', async ({
   await page.goto('/podcasts/v2/123');
   await page.getByRole('button', { name: 'Select all' }).click();
   const bar = page.getByRole('region', { name: 'Selected episodes' });
-  await bar.getByRole('checkbox').check();
+  // Click the wording: on phones Next's dev badge covers the box itself.
+  await bar.getByText(/personal listening/).click();
+  await expect(bar.getByRole('checkbox')).toBeChecked();
   await bar.getByRole('button', { name: 'Download 2 episodes' }).click();
 
   const sheet = page.getByRole('region', { name: 'Downloads' });
