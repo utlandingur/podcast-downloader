@@ -146,6 +146,7 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
                       progress: null,
                       error: undefined,
                       finishedAt: undefined,
+                      savedByHand: undefined,
                       addedAt: now,
                     }
                   : item,
@@ -179,6 +180,7 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
               error,
               progress: status === 'done' ? 1 : null,
               finishedAt: Date.now(),
+              savedByHand: undefined,
             }),
           ),
         })),
@@ -205,6 +207,7 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
             progress: null,
             error: undefined,
             finishedAt: undefined,
+            savedByHand: undefined,
           }),
           paused: false,
         })),

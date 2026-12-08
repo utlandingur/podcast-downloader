@@ -85,6 +85,52 @@ test('Open all puts every blocked episode on one page, and Done syncs back', asy
   await expect(downloads.getByRole('heading', { name: /^Needs you/ })).toHaveCount(0);
 });
 
+test('with two app tabs open, Done is recorded once and both stay in step', async ({
+  page,
+  context,
+}) => {
+  await seedQueue(page);
+  const second = await context.newPage();
+  await second.goto('/');
+  const list = await context.newPage();
+  await list.goto('/open-audio?list=needs');
+
+  // Only one tab holds the download lock.
+  const held = await list.evaluate(async () =>
+    (await navigator.locks.query()).held?.map((lock) => lock.name),
+  );
+  expect(held).toEqual(['podcasttomp3-download-worker']);
+
+  await list.getByRole('button', { name: 'Done: Blocked b is saved' }).click();
+  await expect(list.getByText('1 of 3 done')).toBeVisible();
+  for (const tab of [page, second]) {
+    const downloads = await openDownloads(tab);
+    await expect(downloads.getByRole('heading', { name: 'Needs you (2)' })).toBeVisible();
+    await expect(downloads.getByRole('heading', { name: 'Downloaded (1)' })).toBeVisible();
+  }
+
+  // Removing a row in either tab reaches the other tab and the list page.
+  const downloads = page.getByRole('region', { name: 'Downloads' });
+  await downloads.getByRole('button', { name: 'Remove Blocked a from Downloads' }).click();
+  await expect(
+    second.getByRole('region', { name: 'Downloads' }).getByRole('heading', { name: 'Needs you (1)' }),
+  ).toBeVisible();
+  await expect(list.getByText('1 of 2 done')).toBeVisible();
+
+  // The first tab closes: the second takes over and still answers Done.
+  await page.close();
+  await expect
+    .poll(() =>
+      list.evaluate(async () => (await navigator.locks.query()).held?.length ?? 0),
+    )
+    .toBe(1);
+  await list.getByRole('button', { name: 'Done: Blocked c is saved' }).click();
+  await expect(list.getByRole('heading', { name: 'All saved' })).toBeVisible();
+  await expect(
+    second.getByRole('region', { name: 'Downloads' }).getByRole('heading', { name: /^Needs you/ }),
+  ).toHaveCount(0);
+});
+
 test('Done still works when no Downloads tab is open', async ({ page }) => {
   await seedQueue(page, [blocked('a'), blocked('b')]);
   await page.goto('/open-audio?list=needs');

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -8,6 +8,7 @@ import type { QueueItem } from '@/lib/downloadQueue/store';
 import {
   QUEUE_STORAGE_KEY,
   isOnSaveList,
+  isSavedByHand,
   readStoredItems,
   requestSavedByHand,
 } from '@/lib/downloadQueue/savedByHand';
@@ -31,17 +32,20 @@ const Row = ({
   saved,
   onToggle,
   onPlainClick,
+  onFocus,
 }: {
   item: QueueItem;
   saved: boolean;
   onToggle: () => void;
   onPlainClick: () => void;
+  onFocus: () => void;
 }) => {
   const meta = [item.podcastName, formatFileSize(item.sizeBytes)]
     .filter(Boolean)
     .join(' · ');
   return (
     <li
+      onFocus={onFocus}
       className={cn(
         'flex gap-3 border-b border-line p-4 last:border-b-0 sm:flex-row sm:items-center sm:gap-6',
         // A saved row is one line: title, then Undo.
@@ -166,9 +170,13 @@ export const SaveList = () => {
   const kind = useBrowserKind();
   const headingId = useId();
   const [items, setItems] = useState<QueueItem[] | null>(null);
-  // Done/Undo pressed but not yet in storage.
+  // Done/Undo pressed but not yet in storage (the latest press wins).
   const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [failed, setFailed] = useState(false);
   const [nudge, setNudge] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  // The row whose button last had focus, to recover focus if it goes away.
+  const focusedKey = useRef<string | null>(null);
 
   useEffect(() => {
     const load = () => setItems(readStoredItems().filter(isOnSaveList));
@@ -179,6 +187,33 @@ export const SaveList = () => {
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
+
+  // Once storage agrees with a press (or the item is gone), stop overriding.
+  useEffect(() => {
+    if (!items) return;
+    setPending((current) => {
+      const next = { ...current };
+      let changed = false;
+      for (const [key, saved] of Object.entries(current)) {
+        const item = items.find((i) => i.key === key);
+        if (!item || isSavedByHand(item) === saved) {
+          delete next[key];
+          changed = true;
+        }
+      }
+      return changed ? next : current;
+    });
+    // Another tab removed the row that had focus: don't drop it on <body>.
+    const key = focusedKey.current;
+    if (
+      key &&
+      !items.some((item) => item.key === key) &&
+      document.activeElement === document.body
+    ) {
+      focusedKey.current = null;
+      headingRef.current?.focus();
+    }
+  }, [items]);
 
   useEffect(() => {
     if (!nudge) return;
@@ -199,7 +234,11 @@ export const SaveList = () => {
   if (items.length === 0) {
     return (
       <main className="mx-auto flex min-h-[60vh] w-full max-w-2xl flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-        <h1 className="m-0 text-[22px] font-bold tracking-[-0.02em]">
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="m-0 text-[22px] font-bold tracking-[-0.02em] outline-none"
+        >
           Nothing left to save here
         </h1>
         <p className="m-0 max-w-[440px] text-[15px] leading-normal text-ink-muted">
@@ -211,21 +250,28 @@ export const SaveList = () => {
     );
   }
 
-  const isSaved = (item: QueueItem) => pending[item.key] ?? Boolean(item.savedByHand);
+  const isSaved = (item: QueueItem) => pending[item.key] ?? isSavedByHand(item);
   const savedCount = items.filter(isSaved).length;
   const allSaved = savedCount === items.length;
   const unsaved = items.filter((item) => !isSaved(item));
 
   const toggle = async (item: QueueItem) => {
     const saved = !isSaved(item);
+    setFailed(false);
     setPending((current) => ({ ...current, [item.key]: saved }));
-    const taken = await requestSavedByHand(item.key, saved);
-    // No Downloads tab answered: this page recorded it, so note it here too.
-    if (!taken && saved) {
+    const result = await requestSavedByHand(item.key, saved);
+    if (result === 'failed') {
+      setPending(({ [item.key]: _dropped, ...rest }) => rest);
+      setFailed(true);
+      return;
+    }
+    // No Downloads tab: this page recorded it, so note the download too.
+    if (result === 'stored' && saved) {
       void markEpisodeDownloaded(item.podcastId, item.episodeId, item.title);
     }
-    setItems(readStoredItems().filter(isOnSaveList));
-    setPending(({ [item.key]: _done, ...rest }) => rest);
+    // 'waiting': the Downloads tab records it when it wakes; the storage
+    // event then clears the pending mark.
+    if (result !== 'waiting') setItems(readStoredItems().filter(isOnSaveList));
   };
 
   const groups = new Map<string, QueueItem[]>();
@@ -243,6 +289,9 @@ export const SaveList = () => {
           saved={isSaved(item)}
           onToggle={() => void toggle(item)}
           onPlainClick={() => setNudge(true)}
+          onFocus={() => {
+            focusedKey.current = item.key;
+          }}
         />
       ))}
     </ul>
@@ -255,7 +304,9 @@ export const SaveList = () => {
     >
       <h1
         id={headingId}
-        className="m-0 text-[26px] font-bold leading-tight tracking-[-0.02em] sm:text-[28px]"
+        ref={headingRef}
+        tabIndex={-1}
+        className="m-0 text-[26px] font-bold leading-tight tracking-[-0.02em] outline-none sm:text-[28px]"
       >
         {allSaved
           ? 'All saved'
@@ -277,10 +328,12 @@ export const SaveList = () => {
         role="status"
         className={cn(
           'm-0 text-sm font-medium',
-          nudge ? 'text-brand-strong' : 'text-ink-muted',
+          failed ? 'text-danger' : nudge ? 'text-brand-strong' : 'text-ink-muted',
         )}
       >
-        {nudge
+        {failed
+          ? "Couldn't record that in this browser. Try again."
+          : nudge
           ? isTouch(kind)
             ? 'Touch and hold the button instead, as above.'
             : 'Right-click the button instead, as above.'

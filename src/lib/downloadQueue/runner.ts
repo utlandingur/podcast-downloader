@@ -6,12 +6,19 @@ import { markEpisodeDownloaded } from './markDownloaded';
 import { useDownloadQueue, type QueueItem } from './store';
 import { dropReadyFile, holdReadyFile, shouldHoldForShare } from './readyFiles';
 import { useSaveFolder } from './folder';
-import { SAVE_LIST_PATH, listenForSavedByHand } from './savedByHand';
+import {
+  QUEUE_STORAGE_KEY,
+  SAVE_LIST_PATH,
+  WORKER_LOCK,
+  listenForSavedByHand,
+} from './savedByHand';
 
 type Active = { key: string; controller: AbortController };
 
 let active: Active | null = null;
 let started = false;
+// Whether this tab runs the worker (only one tab does, see startDownloadQueue).
+let leading = false;
 
 /** Opens a file in a new tab if the browser still allows a popup right now. */
 export const openInNewTab = (item: Pick<QueueItem, 'key' | 'url' | 'title'>) => {
@@ -129,13 +136,56 @@ export const abortActive = (key?: string) => {
 };
 
 /**
- * Starts the single, app-wide queue worker. Idempotent: the layout mounts it
- * once and it keeps running across client-side navigation.
+ * Another tab saved the queue: take its list, so this tab never writes an old
+ * copy back over it. The download this tab is running keeps its own status.
  */
-export const startDownloadQueue = () => {
-  if (started || typeof window === 'undefined') return () => {};
-  started = true;
+const adoptFromStorage = (event: StorageEvent) => {
+  if (event.key !== QUEUE_STORAGE_KEY || !event.newValue) return;
+  let incoming: {
+    items?: QueueItem[];
+    batchId?: number;
+    thanksDismissedForBatch?: number | null;
+  };
+  try {
+    incoming = (JSON.parse(event.newValue) as { state?: typeof incoming }).state ?? {};
+  } catch {
+    return;
+  }
+  if (!Array.isArray(incoming.items)) return;
+  const current = useDownloadQueue.getState();
+  const mine = active
+    ? current.items.find((item) => item.key === active?.key)
+    : undefined;
+  useDownloadQueue.setState({
+    items: incoming.items.map((item) =>
+      mine && item.key === mine.key
+        ? { ...item, status: mine.status, progress: mine.progress }
+        : item,
+    ),
+    batchId: incoming.batchId ?? current.batchId,
+    thanksDismissedForBatch:
+      incoming.thanksDismissedForBatch ?? current.thanksDismissedForBatch,
+    // Pause belongs to the tab that downloads; elsewhere it would only
+    // show a Resume that does nothing.
+    ...(leading ? {} : { paused: false }),
+  });
+};
 
+/** A download another tab was running (or holding) died with that tab. */
+const requeueOrphans = () => {
+  const { items } = useDownloadQueue.getState();
+  if (!items.some((i) => i.status === 'downloading' || i.status === 'ready')) return;
+  useDownloadQueue.setState({
+    items: items.map((item) =>
+      item.status === 'downloading' || item.status === 'ready'
+        ? { ...item, status: 'queued' as const, progress: null, finishedAt: undefined }
+        : item,
+    ),
+    paused: true,
+  });
+};
+
+const runWorker = () => {
   const unsubscribe = useDownloadQueue.subscribe((state, previous) => {
     if (state.paused && !previous.paused) {
       abortActive();
@@ -169,6 +219,52 @@ export const startDownloadQueue = () => {
     stopListening();
     unsubscribe();
     abortActive();
+  };
+};
+
+/**
+ * Starts the app-wide queue. Idempotent: the layout mounts it once and it
+ * keeps running across client-side navigation. With several tabs open, one
+ * holds a lock and downloads (and answers the save page); the others follow
+ * its list through storage events, and take over if it closes.
+ */
+export const startDownloadQueue = () => {
+  if (started || typeof window === 'undefined') return () => {};
+  started = true;
+  let cancelled = false;
+  let stopWorker = () => {};
+  let release = () => {};
+  const lockAbort = new AbortController();
+
+  window.addEventListener('storage', adoptFromStorage);
+
+  const lead = () => {
+    leading = true;
+    requeueOrphans();
+    stopWorker = runWorker();
+  };
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (!locks) {
+    lead();
+  } else {
+    locks
+      .request(WORKER_LOCK, { signal: lockAbort.signal }, () => {
+        if (cancelled) return;
+        lead();
+        return new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      })
+      .catch(() => {}); // aborted on cleanup
+  }
+
+  return () => {
+    cancelled = true;
+    window.removeEventListener('storage', adoptFromStorage);
+    lockAbort.abort();
+    stopWorker();
+    release();
+    leading = false;
     started = false;
   };
 };
