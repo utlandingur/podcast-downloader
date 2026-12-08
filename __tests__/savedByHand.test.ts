@@ -97,4 +97,35 @@ describe('saved by hand', () => {
     localStorage.setItem(QUEUE_STORAGE_KEY, '{oops');
     expect(readStoredItems()).toEqual([]);
   });
+
+  it('a lock granted after the queue stopped is let go at once', async () => {
+    const { openSaveListInNewTab, startDownloadQueue } = await import(
+      '../src/lib/downloadQueue/runner'
+    );
+    let grant: ((lock: { name: string } | null) => unknown) | null = null;
+    const request = jest.fn((_name, _options, callback) => {
+      grant = callback;
+      return new Promise(() => {});
+    });
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: { request, query: async () => ({ held: [] }) },
+    });
+    const open = jest.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      const stop = startDownloadQueue();
+      openSaveListInNewTab();
+      expect(request).toHaveBeenCalledWith(
+        'podcasttomp3-save-list',
+        { steal: true },
+        expect.any(Function),
+      );
+      stop();
+      // The grant arrives late: nothing is held, nobody would listen.
+      expect(grant!({ name: 'podcasttomp3-save-list' })).toBeUndefined();
+    } finally {
+      open.mockRestore();
+      Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
+    }
+  });
 });

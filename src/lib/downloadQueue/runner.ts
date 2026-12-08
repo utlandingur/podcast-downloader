@@ -26,40 +26,62 @@ export const openInNewTab = (item: Pick<QueueItem, 'key' | 'url' | 'title'>) => 
 // This tab answers Done on the save page while it holds SAVE_LIST_LOCK.
 let answeringSaveList = false;
 let releaseSaveList: (() => void) | null = null;
+// Bumped by every claim and by stopping, so a late grant from an older
+// claim lets the lock go instead of holding it with nobody listening.
+let saveListClaim = 0;
+let claimPending = false;
 
 /**
- * Makes this tab the one that records Done from the save page: the tab where
- * Open all was pressed knows those episodes. Taking the lock from another tab
- * ends that tab's turn, so only one tab ever writes a Done.
+ * Makes this tab the one that records Done from the save page, so only one
+ * tab ever writes a Done.
+ * - steal: Open all was pressed here, and this tab knows those episodes, so
+ *   it takes over from any other tab.
+ * - otherwise: only if no tab has it, e.g. this tab was reloaded after
+ *   pressing Open all and blocked episodes are still waiting.
  */
-const claimSaveList = () => {
+const claimSaveList = (steal: boolean) => {
   const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-  if (!locks || answeringSaveList) return;
-  answeringSaveList = true;
+  if (!locks || answeringSaveList || (claimPending && !steal)) return;
+  const claim = ++saveListClaim;
+  claimPending = true;
   locks
-    .request(SAVE_LIST_LOCK, { steal: true }, () => {
-      answeringSaveList = true;
-      return new Promise<void>((resolve) => {
-        releaseSaveList = resolve;
-      });
-    })
+    .request(
+      SAVE_LIST_LOCK,
+      steal ? { steal: true } : { ifAvailable: true },
+      (lock) => {
+        if (claim !== saveListClaim) return; // stopped or superseded meanwhile
+        claimPending = false;
+        if (!lock) return; // another tab answers
+        answeringSaveList = true;
+        return new Promise<void>((resolve) => {
+          releaseSaveList = resolve;
+        });
+      },
+    )
     .catch(() => {
-      // Another tab took over.
+      // Another tab took over (or the request was dropped).
+      if (claim !== saveListClaim) return;
+      claimPending = false;
       answeringSaveList = false;
       releaseSaveList = null;
     });
 };
 
 const stopAnsweringSaveList = () => {
+  saveListClaim += 1;
+  claimPending = false;
   answeringSaveList = false;
   releaseSaveList?.();
   releaseSaveList = null;
 };
 
+const countToOpen = (items: QueueItem[]) =>
+  items.filter((item) => item.status === 'needsOpen').length;
+
 /** Opens one page listing every episode still to save by hand. */
 export const openSaveListInNewTab = () => {
   window.open(SAVE_LIST_PATH, '_blank', 'noopener,noreferrer');
-  claimSaveList();
+  claimSaveList(true);
   const { items, markOpened } = useDownloadQueue.getState();
   for (const item of items) {
     if (item.status === 'needsOpen') markOpened(item.key);
@@ -175,6 +197,8 @@ export const startDownloadQueue = () => {
   started = true;
 
   const unsubscribe = useDownloadQueue.subscribe((state, previous) => {
+    // New blocked episodes: answer the save page if no other tab does.
+    if (countToOpen(state.items) > countToOpen(previous.items)) claimSaveList(false);
     if (state.paused && !previous.paused) {
       abortActive();
       return;
@@ -205,6 +229,9 @@ export const startDownloadQueue = () => {
     if (saved) void markEpisodeDownloaded(item.podcastId, item.episodeId, item.title);
     return true;
   });
+
+  // Back after a reload with blocked episodes still listed: answer again.
+  if (countToOpen(useDownloadQueue.getState().items) > 0) claimSaveList(false);
 
   return () => {
     stopAnsweringSaveList();
