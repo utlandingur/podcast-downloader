@@ -175,17 +175,21 @@ export const SaveSteps = ({
 export const SaveLink = ({
   url,
   label = 'Episode file',
+  ariaLabel,
   onPlainClick,
   className,
 }: {
   url: string;
   label?: string;
+  /** Needed in lists: say which episode (start with the visible label). */
+  ariaLabel?: string;
   onPlainClick: () => void;
   className?: string;
 }) => (
   <a
     href={url}
     download
+    aria-label={ariaLabel}
     rel="noreferrer"
     onClick={(event: MouseEvent<HTMLAnchorElement>) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {

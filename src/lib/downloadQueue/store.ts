@@ -1,6 +1,7 @@
 'use client';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { QUEUE_STORAGE_KEY, applySavedByHand } from './savedByHand';
 
 export type QueueStatus =
   | 'queued'
@@ -33,6 +34,8 @@ export type QueueItem = QueueInput & {
   finishedAt?: number;
   /** Set once the file was opened in a new tab (for 'needsOpen' items). */
   openedAt?: number;
+  /** Blocked by the publisher, then marked saved on the save page. */
+  savedByHand?: boolean;
 };
 
 type QueueState = {
@@ -54,6 +57,8 @@ type QueueActions = {
   requeue: (key: string) => void;
   retry: (key: string) => void;
   markOpened: (key: string) => void;
+  /** Done / Undo on the save page, for an episode saved from the browser. */
+  setSavedByHand: (key: string, saved: boolean) => void;
   remove: (key: string) => void;
   /** Removes downloaded items (not failed or still-to-open ones). */
   clearDone: () => void;
@@ -209,6 +214,13 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
           items: update(state.items, key, { openedAt: Date.now() }),
         })),
 
+      setSavedByHand: (key, saved) =>
+        set((state) => ({
+          items: state.items.map((item) =>
+            item.key === key ? applySavedByHand(item, saved) : item,
+          ),
+        })),
+
       remove: (key) =>
         set((state) => ({
           items: state.items.filter((item) => item.key !== key),
@@ -236,7 +248,7 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
         set((state) => ({ thanksDismissedForBatch: state.batchId })),
     }),
     {
-      name: 'download-queue',
+      name: QUEUE_STORAGE_KEY,
       version: 1,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({

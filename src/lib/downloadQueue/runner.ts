@@ -6,6 +6,7 @@ import { markEpisodeDownloaded } from './markDownloaded';
 import { useDownloadQueue, type QueueItem } from './store';
 import { dropReadyFile, holdReadyFile, shouldHoldForShare } from './readyFiles';
 import { useSaveFolder } from './folder';
+import { SAVE_LIST_PATH, listenForSavedByHand } from './savedByHand';
 
 type Active = { key: string; controller: AbortController };
 
@@ -16,6 +17,15 @@ let started = false;
 export const openInNewTab = (item: Pick<QueueItem, 'key' | 'url' | 'title'>) => {
   window.open(getOpenAudioUrl(item.url, item.title), '_blank', 'noopener,noreferrer');
   useDownloadQueue.getState().markOpened(item.key);
+};
+
+/** Opens one page listing every episode still to save by hand. */
+export const openSaveListInNewTab = () => {
+  window.open(SAVE_LIST_PATH, '_blank', 'noopener,noreferrer');
+  const { items, markOpened } = useDownloadQueue.getState();
+  for (const item of items) {
+    if (item.status === 'needsOpen') markOpened(item.key);
+  }
 };
 
 const canOpenPopupNow = () =>
@@ -147,7 +157,16 @@ export const startDownloadQueue = () => {
   });
   void pump();
 
+  // Done / Undo pressed on the save page, in another tab.
+  const stopListening = listenForSavedByHand((key, saved) => {
+    const item = useDownloadQueue.getState().items.find((i) => i.key === key);
+    if (!item) return;
+    useDownloadQueue.getState().setSavedByHand(key, saved);
+    if (saved) void markEpisodeDownloaded(item.podcastId, item.episodeId, item.title);
+  });
+
   return () => {
+    stopListening();
     unsubscribe();
     abortActive();
     started = false;
