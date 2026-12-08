@@ -173,6 +173,10 @@ export const SaveList = () => {
   // Done/Undo pressed but not yet in storage (the latest press wins).
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [failed, setFailed] = useState(false);
+  // Presses the answering tab hasn't confirmed yet (it may be asleep).
+  const [waiting, setWaiting] = useState<string[]>([]);
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
   const [nudge, setNudge] = useState(false);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   // The row whose button last had focus, to recover focus if it goes away.
@@ -215,6 +219,39 @@ export const SaveList = () => {
     }
   }, [items]);
 
+  // Storage caught up with a waiting press: stop retrying it.
+  useEffect(() => {
+    setWaiting((keys) => {
+      const left = keys.filter((key) => key in pending);
+      return left.length === keys.length ? keys : left;
+    });
+  }, [pending]);
+
+  // Retry waiting presses: the answering tab may have woken up, or closed
+  // (then this page records them itself).
+  const recordRef = useRef<(item: QueueItem, saved: boolean) => Promise<void>>(
+    async () => {},
+  );
+  useEffect(() => {
+    if (waiting.length === 0 || !items) return;
+    const retry = () => {
+      for (const key of waiting) {
+        const item = items.find((i) => i.key === key);
+        const saved = pendingRef.current[key];
+        if (item && saved !== undefined) void recordRef.current(item, saved);
+      }
+    };
+    const timer = window.setInterval(retry, 5000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') retry();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [waiting, items]);
+
   useEffect(() => {
     if (!nudge) return;
     const timer = window.setTimeout(() => setNudge(false), 2500);
@@ -255,11 +292,16 @@ export const SaveList = () => {
   const allSaved = savedCount === items.length;
   const unsaved = items.filter((item) => !isSaved(item));
 
-  const toggle = async (item: QueueItem) => {
-    const saved = !isSaved(item);
-    setFailed(false);
-    setPending((current) => ({ ...current, [item.key]: saved }));
+  /** Sends one press; 'waiting' presses are retried below. */
+  const record = async (item: QueueItem, saved: boolean) => {
     const result = await requestSavedByHand(item.key, saved);
+    // Pressed again meanwhile: the newer press is the one that counts.
+    if (pendingRef.current[item.key] !== saved) return;
+    if (result === 'waiting') {
+      setWaiting((keys) => (keys.includes(item.key) ? keys : [...keys, item.key]));
+      return;
+    }
+    setWaiting((keys) => keys.filter((key) => key !== item.key));
     if (result === 'failed') {
       setPending(({ [item.key]: _dropped, ...rest }) => rest);
       setFailed(true);
@@ -269,9 +311,17 @@ export const SaveList = () => {
     if (result === 'stored' && saved) {
       void markEpisodeDownloaded(item.podcastId, item.episodeId, item.title);
     }
-    // 'waiting': the Downloads tab records it when it wakes; the storage
-    // event then clears the pending mark.
-    if (result !== 'waiting') setItems(readStoredItems().filter(isOnSaveList));
+    setItems(readStoredItems().filter(isOnSaveList));
+  };
+
+  recordRef.current = record;
+
+  const toggle = (item: QueueItem) => {
+    const saved = !isSaved(item);
+    setFailed(false);
+    pendingRef.current = { ...pendingRef.current, [item.key]: saved };
+    setPending((current) => ({ ...current, [item.key]: saved }));
+    void record(item, saved);
   };
 
   const groups = new Map<string, QueueItem[]>();
@@ -333,7 +383,9 @@ export const SaveList = () => {
       >
         {failed
           ? "Couldn't record that in this browser. Try again."
-          : nudge
+          : waiting.length > 0 && !nudge
+            ? `${savedCount} of ${items.length} done · waiting for your Downloads tab to record ${waiting.length === 1 ? 'one' : waiting.length}`
+            : nudge
           ? isTouch(kind)
             ? 'Touch and hold the button instead, as above.'
             : 'Right-click the button instead, as above.'

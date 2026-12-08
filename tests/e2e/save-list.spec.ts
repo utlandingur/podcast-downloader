@@ -136,6 +136,57 @@ test('with two app tabs open, only the tab that pressed Open all records Done', 
   await expect(otherDownloads.getByRole('heading', { name: 'Downloaded (2)' })).toBeVisible();
 });
 
+test('after a reload, the Open-all tab answers Done again', async ({ page }) => {
+  await seedQueue(page);
+  const downloads = await openDownloads(page);
+  const popupPromise = page.waitForEvent('popup');
+  await downloads.getByRole('button', { name: /^Open all \(3\)/ }).click();
+  const list = await popupPromise;
+
+  await page.reload();
+  const heldBy = () =>
+    list.evaluate(async () =>
+      (await navigator.locks.query()).held?.map((lock) => lock.name) ?? [],
+    );
+  await expect.poll(heldBy).toContain('podcasttomp3-save-list');
+
+  await list.getByRole('button', { name: 'Done: Blocked a is saved' }).click();
+  await expect(list.getByText('1 of 3 done')).toBeVisible();
+  const reopened = await openDownloads(page);
+  await expect(reopened.getByRole('heading', { name: 'Downloaded (1)' })).toBeVisible();
+});
+
+test('a Done the Downloads tab never answers is recorded once that tab goes', async ({
+  page,
+  context,
+}) => {
+  await seedQueue(page, [blocked('a'), blocked('b')]);
+  // A tab that holds the answering role but is asleep (never answers).
+  const asleep = await context.newPage();
+  await asleep.goto('/open-audio?list=needs');
+  await asleep.evaluate(() => {
+    void navigator.locks.request('podcasttomp3-save-list', () => new Promise(() => {}));
+  });
+  await page.goto('/open-audio?list=needs');
+
+  await page.getByRole('button', { name: 'Done: Blocked a is saved' }).click();
+  await expect(page.getByText(/1 of 2 done · waiting for your Downloads tab/)).toBeVisible({
+    timeout: 8_000,
+  });
+  // Nothing written over the live tab meanwhile.
+  expect(
+    await page.evaluate(() => localStorage.getItem('download-queue')),
+  ).not.toContain('"savedByHand":true');
+
+  await asleep.close();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('download-queue')), {
+      timeout: 12_000,
+    })
+    .toContain('"savedByHand":true');
+  await expect(page.getByText('1 of 2 done', { exact: true })).toBeVisible();
+});
+
 test('Done still works when no Downloads tab is open', async ({ page }) => {
   await seedQueue(page, [blocked('a'), blocked('b')]);
   await page.goto('/open-audio?list=needs');
