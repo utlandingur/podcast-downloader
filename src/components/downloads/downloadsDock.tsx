@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
   AlertTriangle,
   ArrowDown,
@@ -20,7 +21,11 @@ import {
   type QueueItem,
   type QueueSummary,
 } from '@/lib/downloadQueue/store';
-import { openInNewTab, startDownloadQueue } from '@/lib/downloadQueue/runner';
+import {
+  openInNewTab,
+  openSaveListInNewTab,
+  startDownloadQueue,
+} from '@/lib/downloadQueue/runner';
 import { isIOS, saveReadyFile } from '@/lib/downloadQueue/readyFiles';
 import {
   chooseSaveFolder,
@@ -136,7 +141,26 @@ const statusTone = (item: QueueItem) => {
   }
 };
 
-const QueueRow = ({ item }: { item: QueueItem }) => {
+const BlockedNote = ({ several = false }: { several?: boolean }) => (
+  <>
+    {several
+      ? 'These publishers block downloads from other websites. Open all lists them on one page, with how to save each in your browser. The '
+      : "This publisher blocks downloads from other websites. Press Open: the page that opens shows how to save it in your browser. The "}
+    <Link href="/download" className="text-brand-strong underline underline-offset-2">
+      desktop app
+    </Link>{' '}
+    downloads these directly.
+  </>
+);
+
+const QueueRow = ({
+  item,
+  showNote = true,
+}: {
+  item: QueueItem;
+  /** Off when the group explains blocked episodes once for all of them. */
+  showNote?: boolean;
+}) => {
   const { retry, remove } = useDownloadQueue.getState();
   const showBar =
     item.status === 'downloading' ||
@@ -227,17 +251,9 @@ const QueueRow = ({ item }: { item: QueueItem }) => {
           Tap Save, then choose Save to Files.
         </p>
       )}
-      {item.status === 'needsOpen' && (
+      {item.status === 'needsOpen' && showNote && (
         <p className="m-0 text-xs leading-[1.45] text-ink-muted">
-          This publisher blocks downloads from other websites. Press Open: the
-          page that opens shows how to save it in your browser. The{' '}
-          <Link
-            href="/download"
-            className="text-brand-strong underline underline-offset-2"
-          >
-            desktop app
-          </Link>{' '}
-          downloads these directly.
+          <BlockedNote />
         </p>
       )}
     </li>
@@ -247,14 +263,23 @@ const QueueRow = ({ item }: { item: QueueItem }) => {
 type GroupProps = {
   title: string;
   items: QueueItem[];
-  action?: { label: string; ariaLabel: string; onClick: () => void };
+  action?: {
+    label: string;
+    ariaLabel: string;
+    onClick: () => void;
+    /** A next step (tinted pill) rather than a tidy-up (plain text). */
+    primary?: boolean;
+    icon?: React.ReactNode;
+  };
   /** Shows only the heading, with a Show button. */
   folded?: boolean;
   onUnfold?: () => void;
+  /** Shown once under the heading instead of on every blocked row. */
+  note?: React.ReactNode;
 };
 
 /** One state's items (Needs you, Downloading, Waiting, Downloaded). */
-const QueueGroup = ({ title, items, action, folded, onUnfold }: GroupProps) => {
+const QueueGroup = ({ title, items, action, folded, onUnfold, note }: GroupProps) => {
   const headingId = useId();
   if (items.length === 0) return null;
   return (
@@ -279,18 +304,26 @@ const QueueGroup = ({ title, items, action, folded, onUnfold }: GroupProps) => {
         {action && (
           <button
             type="button"
-            className={cn(pill.text, 'min-h-10 px-2 text-[13px] text-ink-muted')}
+            className={
+              action.primary
+                ? cn(pill.tint, 'my-1 min-h-10 px-3.5 text-[13px]')
+                : cn(pill.text, 'min-h-10 px-2 text-[13px] text-ink-muted')
+            }
             onClick={action.onClick}
             aria-label={action.ariaLabel}
           >
+            {action.icon}
             {action.label}
           </button>
         )}
       </div>
+      {note && !folded && (
+        <p className="m-0 pt-2 text-xs leading-[1.45] text-ink-muted">{note}</p>
+      )}
       {!folded && (
         <ul className="m-0 flex list-none flex-col p-0">
           {items.map((item) => (
-            <QueueRow key={item.key} item={item} />
+            <QueueRow key={item.key} item={item} showNote={!note} />
           ))}
         </ul>
       )}
@@ -370,6 +403,7 @@ const QueueContents = ({
       item.status === 'needsOpen' ||
       item.status === 'ready',
   );
+  const toOpen = needsYou.filter((item) => item.status === 'needsOpen').length;
   const downloading = items.filter((item) => item.status === 'downloading');
   const waiting = items.filter((item) => item.status === 'queued');
   const done = items.filter((item) => item.status === 'done');
@@ -484,7 +518,22 @@ const QueueContents = ({
       )}
       <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1">
         {showThanks && <ThanksCard done={summary.done} />}
-        <QueueGroup title="Needs you" items={needsYou} />
+        <QueueGroup
+          title="Needs you"
+          items={needsYou}
+          action={
+            toOpen >= 2
+              ? {
+                  label: `Open all (${toOpen})`,
+                  ariaLabel: `Open all (${toOpen}) on one page, opens in a new tab`,
+                  onClick: openSaveListInNewTab,
+                  primary: true,
+                  icon: <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />,
+                }
+              : undefined
+          }
+          note={toOpen >= 2 ? <BlockedNote several /> : undefined}
+        />
         <QueueGroup title="Downloading" items={downloading} />
         <QueueGroup
           title="Waiting"
@@ -562,6 +611,11 @@ export const QueuePanel = ({ className }: { className?: string }) => {
 
 export const DownloadsDock = () => {
   const [mounted, setMounted] = useState(false);
+  // The save page is its own tab beside the one downloading: it shows no
+  // dock and runs no second worker. Its copy of the queue is frozen at page
+  // load, so nothing on that page may write to the store (the page goes
+  // through savedByHand instead).
+  const onSavePage = (usePathname() ?? '').startsWith('/open-audio');
   const items = useDownloadQueue((state) => state.items);
   const paused = useDownloadQueue((state) => state.paused);
   const expanded = useDownloadQueue((state) => state.expanded);
@@ -603,10 +657,26 @@ export const DownloadsDock = () => {
     setExpanded(false);
   };
 
+  const leftSavePage = useRef(false);
   useEffect(() => {
     setMounted(true);
-    return startDownloadQueue();
-  }, []);
+    if (onSavePage) {
+      leftSavePage.current = true;
+      return;
+    }
+    if (!leftSavePage.current) return startDownloadQueue();
+    // Left the save page in its tab: pick up changes made elsewhere first.
+    leftSavePage.current = false;
+    let stop = () => {};
+    let cancelled = false;
+    void Promise.resolve(useDownloadQueue.persist.rehydrate()).then(() => {
+      if (!cancelled) stop = startDownloadQueue();
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [onSavePage]);
 
   const summary = summariseQueue(items);
 
@@ -627,7 +697,7 @@ export const DownloadsDock = () => {
     }
   }, [summary, setExpanded]);
 
-  if (!mounted || items.length === 0) return null;
+  if (!mounted || onSavePage || items.length === 0) return null;
 
   const label = describeQueue(summary, paused);
   const needsAttention =
