@@ -227,46 +227,6 @@ describe('download queue runner', () => {
     abortActive();
   });
 
-  test("another tab's list is taken over, except the download running here", async () => {
-    mockDownload.mockImplementation(
-      ({ signal }: { signal: AbortSignal }) =>
-        new Promise((resolve) => {
-          signal.addEventListener('abort', () =>
-            resolve(DownloadState.ReadyToDownload),
-          );
-        }),
-    );
-    useDownloadQueue.getState().enqueue([input('1')]);
-    await waitFor(
-      () => useDownloadQueue.getState().items[0].status === 'downloading',
-    );
-    // The other tab sees episode 1 as waiting and has added episode 2.
-    const mine = useDownloadQueue.getState().items[0];
-    window.dispatchEvent(
-      new StorageEvent('storage', {
-        key: 'download-queue',
-        newValue: JSON.stringify({
-          state: {
-            items: [
-              { ...mine, status: 'queued', progress: null },
-              { ...input('2'), key: 'p1:2', status: 'needsOpen', progress: null, addedAt: 1 },
-            ],
-            batchId: 7,
-          },
-          version: 1,
-        }),
-      }),
-    );
-    const { items, batchId } = useDownloadQueue.getState();
-    expect(items.map((i) => [i.key, i.status])).toEqual([
-      ['p1:1', 'downloading'],
-      ['p1:2', 'needsOpen'],
-    ]);
-    expect(batchId).toBe(7);
-    useDownloadQueue.getState().pause();
-    await waitFor(() => useDownloadQueue.getState().items[0].status === 'queued');
-  });
-
   test('iPhone: fetched files wait as "ready" until Save opens the share sheet', async () => {
     (shouldHoldForShare as jest.Mock).mockReturnValue(true);
     mockDownload.mockImplementation(async ({ onFileReady }) => {

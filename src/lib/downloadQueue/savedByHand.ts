@@ -4,23 +4,23 @@ import type { QueueItem } from './store';
 /**
  * Episodes the publisher won't let us fetch are saved by hand on the save page
  * (/open-audio?list=needs), in its own tab. That page only reads the stored
- * queue. Pressing Done asks the tab running the queue (the one holding
- * WORKER_LOCK) to record it, so two tabs never overwrite each other. Only when
- * no tab runs the queue does the page write the stored queue itself.
+ * queue. Pressing Done asks the tab where Open all was pressed (the one
+ * holding SAVE_LIST_LOCK) to record it, since that tab's queue would
+ * otherwise overwrite the change on its next save. Only when no tab holds
+ * the lock does the page write the stored queue itself.
  */
 export const QUEUE_STORAGE_KEY = 'download-queue';
 export const SAVE_LIST_PATH = '/open-audio?list=needs';
-/** Held by the one tab that downloads (see startDownloadQueue). */
-export const WORKER_LOCK = 'podcasttomp3-download-worker';
+/** Held by the tab that answers the save page (see claimSaveList). */
+export const SAVE_LIST_LOCK = 'podcasttomp3-save-list';
 const CHANNEL = 'download-queue';
-// Browsers without Web Locks: we can't tell whether a queue tab exists.
-const ACK_WAIT_UNKNOWN_MS = 400;
-// A queue tab exists but may be busy or asleep in the background.
-const ACK_WAIT_LEADER_MS = 3000;
+// The answering tab may be busy or asleep in the background.
+const ACK_WAIT_MS = 3000;
 
 type SavedMessage =
   | { type: 'saved'; id: string; key: string; saved: boolean }
-  | { type: 'ack'; id: string };
+  // applied: false when that tab's Downloads no longer has the episode.
+  | { type: 'ack'; id: string; applied: boolean };
 
 /** The item after the visitor marks it saved (or takes that back). */
 export const applySavedByHand = (item: QueueItem, saved: boolean): QueueItem =>
@@ -98,17 +98,17 @@ const hasQueueTab = async (): Promise<boolean | null> => {
     const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
     if (!locks) return null;
     const { held = [] } = await locks.query();
-    return held.some((lock) => lock.name === WORKER_LOCK);
+    return held.some((lock) => lock.name === SAVE_LIST_LOCK);
   } catch {
     return null;
   }
 };
 
 /**
- * - sent: a queue tab recorded it.
- * - waiting: a queue tab exists but hasn't answered yet; it will on waking.
- * - stored: no queue tab, so this page wrote it (and should mark it
- *   downloaded itself).
+ * - sent: the answering tab recorded it.
+ * - waiting: that tab hasn't answered yet; it will when it wakes.
+ * - stored: no answering tab (or it no longer had the episode), so this page
+ *   wrote it, and should mark the episode downloaded itself.
  * - failed: nothing recorded it.
  */
 export type SavedResult = 'sent' | 'waiting' | 'stored' | 'failed';
@@ -118,43 +118,45 @@ export const requestSavedByHand = async (
   key: string,
   saved: boolean,
 ): Promise<SavedResult> => {
-  const queueTab = await hasQueueTab();
-  const channel = queueTab === false ? null : openChannel();
   const storeHere = (): SavedResult =>
     writeStoredItem(key, saved) ? 'stored' : 'failed';
+  // No answering tab (or no way to tell): record it here.
+  const channel = (await hasQueueTab()) ? openChannel() : null;
   if (!channel) return storeHere();
 
   return new Promise<SavedResult>((resolve) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const timer = window.setTimeout(
-      () => {
-        channel.close();
-        // Never write over a live queue tab: its next save would undo ours.
-        resolve(queueTab ? 'waiting' : storeHere());
-      },
-      queueTab ? ACK_WAIT_LEADER_MS : ACK_WAIT_UNKNOWN_MS,
-    );
+    const timer = window.setTimeout(() => {
+      channel.close();
+      // Never write over a live tab: its next save would undo ours.
+      resolve('waiting');
+    }, ACK_WAIT_MS);
     channel.onmessage = (event: MessageEvent<SavedMessage>) => {
       if (event.data?.type !== 'ack' || event.data.id !== id) return;
       window.clearTimeout(timer);
       channel.close();
-      resolve('sent');
+      resolve(event.data.applied ? 'sent' : storeHere());
     };
     channel.postMessage({ type: 'saved', id, key, saved } satisfies SavedMessage);
   });
 };
 
-/** Queue tab: applies Done / Undo from the save page. Returns a cleanup. */
+/**
+ * Queue tab: applies Done / Undo from the save page. `apply` returns null
+ * when this tab isn't the one answering, else whether it had the episode.
+ * Returns a cleanup.
+ */
 export const listenForSavedByHand = (
-  apply: (key: string, saved: boolean) => void,
+  apply: (key: string, saved: boolean) => boolean | null,
 ) => {
   const channel = openChannel();
   if (!channel) return () => {};
   channel.onmessage = (event: MessageEvent<SavedMessage>) => {
     const message = event.data;
     if (message?.type !== 'saved') return;
-    apply(message.key, message.saved);
-    channel.postMessage({ type: 'ack', id: message.id } satisfies SavedMessage);
+    const applied = apply(message.key, message.saved);
+    if (applied === null) return;
+    channel.postMessage({ type: 'ack', id: message.id, applied } satisfies SavedMessage);
   };
   return () => channel.close();
 };

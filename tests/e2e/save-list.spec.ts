@@ -85,50 +85,55 @@ test('Open all puts every blocked episode on one page, and Done syncs back', asy
   await expect(downloads.getByRole('heading', { name: /^Needs you/ })).toHaveCount(0);
 });
 
-test('with two app tabs open, Done is recorded once and both stay in step', async ({
+test('with two app tabs open, only the tab that pressed Open all records Done', async ({
   page,
   context,
 }) => {
   await seedQueue(page);
-  const second = await context.newPage();
-  await second.goto('/');
-  const list = await context.newPage();
-  await list.goto('/open-audio?list=needs');
+  const other = await context.newPage();
+  await other.goto('/');
+  // Downloads in the other tab changes later: its copy is now out of date.
+  await other.getByRole('button', { name: /^Downloads: .*Show list$/ }).click();
 
-  // Only one tab holds the download lock.
-  const held = await list.evaluate(async () =>
-    (await navigator.locks.query()).held?.map((lock) => lock.name),
-  );
-  expect(held).toEqual(['podcasttomp3-download-worker']);
+  const downloads = await openDownloads(page);
+  const popupPromise = page.waitForEvent('popup');
+  await downloads.getByRole('button', { name: /^Open all \(3\)/ }).click();
+  const list = await popupPromise;
+  await expect(
+    list.getByRole('heading', { name: 'Save 3 episodes from your browser' }),
+  ).toBeVisible();
+
+  const stored = () =>
+    list.evaluate(() => localStorage.getItem('download-queue') ?? '');
+  let writes = 0;
+  await other.exposeFunction('countWrite', () => {
+    writes += 1;
+  });
+  // Count writes made by the other tab.
+  await other.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === 'download-queue') (window as unknown as { countWrite: () => void }).countWrite();
+      return original.call(this, key, value);
+    };
+  });
 
   await list.getByRole('button', { name: 'Done: Blocked b is saved' }).click();
   await expect(list.getByText('1 of 3 done')).toBeVisible();
-  for (const tab of [page, second]) {
-    const downloads = await openDownloads(tab);
-    await expect(downloads.getByRole('heading', { name: 'Needs you (2)' })).toBeVisible();
-    await expect(downloads.getByRole('heading', { name: 'Downloaded (1)' })).toBeVisible();
-  }
+  await expect(downloads.getByRole('heading', { name: 'Downloaded (1)' })).toBeVisible();
+  await expect.poll(stored).toContain('"savedByHand":true');
+  await list.waitForTimeout(300);
+  expect(writes).toBe(0);
 
-  // Removing a row in either tab reaches the other tab and the list page.
-  const downloads = page.getByRole('region', { name: 'Downloads' });
-  await downloads.getByRole('button', { name: 'Remove Blocked a from Downloads' }).click();
-  await expect(
-    second.getByRole('region', { name: 'Downloads' }).getByRole('heading', { name: 'Needs you (1)' }),
-  ).toBeVisible();
-  await expect(list.getByText('1 of 2 done')).toBeVisible();
-
-  // The first tab closes: the second takes over and still answers Done.
-  await page.close();
-  await expect
-    .poll(() =>
-      list.evaluate(async () => (await navigator.locks.query()).held?.length ?? 0),
-    )
-    .toBe(1);
+  // Open all pressed in the other tab: that tab answers from now on.
+  const otherDownloads = other.getByRole('region', { name: 'Downloads' });
+  await other.reload();
+  const reopened = await openDownloads(other);
+  const secondPopup = other.waitForEvent('popup');
+  await reopened.getByRole('button', { name: /^Open all \(2\)/ }).click();
+  await (await secondPopup).close();
   await list.getByRole('button', { name: 'Done: Blocked c is saved' }).click();
-  await expect(list.getByRole('heading', { name: 'All saved' })).toBeVisible();
-  await expect(
-    second.getByRole('region', { name: 'Downloads' }).getByRole('heading', { name: /^Needs you/ }),
-  ).toHaveCount(0);
+  await expect(otherDownloads.getByRole('heading', { name: 'Downloaded (2)' })).toBeVisible();
 });
 
 test('Done still works when no Downloads tab is open', async ({ page }) => {

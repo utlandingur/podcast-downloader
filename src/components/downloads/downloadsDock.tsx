@@ -612,7 +612,9 @@ export const QueuePanel = ({ className }: { className?: string }) => {
 export const DownloadsDock = () => {
   const [mounted, setMounted] = useState(false);
   // The save page is its own tab beside the one downloading: it shows no
-  // dock and runs no second worker.
+  // dock and runs no second worker. Its copy of the queue is frozen at page
+  // load, so nothing on that page may write to the store (the page goes
+  // through savedByHand instead).
   const onSavePage = (usePathname() ?? '').startsWith('/open-audio');
   const items = useDownloadQueue((state) => state.items);
   const paused = useDownloadQueue((state) => state.paused);
