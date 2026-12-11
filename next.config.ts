@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
     remotePatterns: [{ protocol: "https", hostname: "**" }],
   },
   serverExternalPackages: ["mongoose"], // Updated key for external server packages
+  // TanStack ships native private fields and methods in its browser bundles.
+  transpilePackages: ["@tanstack/react-query", "@tanstack/query-core"],
   webpack: (config) => {
     config.experiments = {
       topLevelAwait: true, // Enables top-level await

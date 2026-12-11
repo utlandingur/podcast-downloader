@@ -4,7 +4,9 @@ import {
   QueryClientProvider as Base,
 } from "@tanstack/react-query";
 import { ReactNode } from "react";
+import { installBrowserAbortController } from "@/lib/browserAbortController";
 
+installBrowserAbortController();
 const queryClient = new QueryClient();
 
 type QueryClientProviderProps = { children: ReactNode };

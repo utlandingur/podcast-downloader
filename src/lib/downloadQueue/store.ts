@@ -1,7 +1,7 @@
 'use client';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { QUEUE_STORAGE_KEY, applySavedByHand } from './savedByHand';
+import { QUEUE_STORAGE_KEY, applySavedByHand, isOnSaveList } from './savedByHand';
 
 export type QueueStatus =
   | 'queued'
@@ -27,6 +27,8 @@ export type QueueInput = {
 export type QueueItem = QueueInput & {
   key: string;
   status: QueueStatus;
+  /** Identifies the current transfer, even if an episode is removed and added again. */
+  attempt?: number;
   /** 0–1 while downloading when the size is known, otherwise null. */
   progress: number | null;
   error?: string;
@@ -50,7 +52,7 @@ type QueueState = {
 
 type QueueActions = {
   enqueue: (inputs: QueueInput[]) => number;
-  start: (key: string) => void;
+  start: (key: string, attempt?: number) => void;
   setProgress: (key: string, progress: number | null) => void;
   finish: (key: string, status: 'done' | 'needsOpen' | 'failed', error?: string) => void;
   markReady: (key: string) => void;
@@ -58,7 +60,7 @@ type QueueActions = {
   retry: (key: string) => void;
   markOpened: (key: string) => void;
   /** Done / Undo on the save page, for an episode saved from the browser. */
-  setSavedByHand: (key: string, saved: boolean) => void;
+  setSavedByHand: (key: string, saved: boolean) => boolean;
   remove: (key: string) => void;
   /** Removes downloaded items (not failed or still-to-open ones). */
   clearDone: () => void;
@@ -75,14 +77,15 @@ type QueueActions = {
 export const queueKey = (podcastId: string, episodeId: string) =>
   `${podcastId}:${episodeId}`;
 
-// Finished items kept in the list (and in storage) so it doesn't grow forever.
+// Automatic history is capped. Keep manual rows available while the user saves
+// or undoes them, and keep failed items available to retry.
 const MAX_FINISHED_KEPT = 50;
 
 const isFinished = (status: QueueStatus) =>
   status === 'done' || status === 'needsOpen' || status === 'failed';
 
 const trimFinished = (items: QueueItem[]) => {
-  const finished = items.filter((item) => isFinished(item.status));
+  const finished = items.filter((item) => item.status === 'done' && !item.savedByHand);
   if (finished.length <= MAX_FINISHED_KEPT) return items;
   const drop = new Set(
     finished
@@ -99,6 +102,9 @@ const update = (
   patch: Partial<QueueItem>,
 ): QueueItem[] =>
   items.map((item) => (item.key === key ? { ...item, ...patch } : item));
+
+let queueStorageWritable = true;
+export const canPersistQueue = () => queueStorageWritable;
 
 export const useDownloadQueue = create<QueueState & QueueActions>()(
   persist(
@@ -122,13 +128,15 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
             requeued.add(key);
             continue;
           }
-          added.push({
+          const item: QueueItem = {
             ...input,
             key,
             status: 'queued',
             progress: null,
             addedAt: now,
-          });
+          };
+          added.push(item);
+          existing.set(key, item);
         }
         const count = added.length + requeued.size;
         if (count === 0) return 0;
@@ -145,7 +153,9 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
                       status: 'queued' as const,
                       progress: null,
                       error: undefined,
+                      attempt: undefined,
                       finishedAt: undefined,
+                      openedAt: undefined,
                       savedByHand: undefined,
                       addedAt: now,
                     }
@@ -160,10 +170,11 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
         return count;
       },
 
-      start: (key) =>
+      start: (key, attempt) =>
         set((state) => ({
           items: update(state.items, key, {
             status: 'downloading',
+            attempt,
             progress: null,
             error: undefined,
           }),
@@ -177,6 +188,7 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
           items: trimFinished(
             update(state.items, key, {
               status,
+              attempt: undefined,
               error,
               progress: status === 'done' ? 1 : null,
               finishedAt: Date.now(),
@@ -189,6 +201,7 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
         set((state) => ({
           items: update(state.items, key, {
             status: 'ready',
+            attempt: undefined,
             progress: 1,
             finishedAt: Date.now(),
           }),
@@ -197,7 +210,7 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
       // Back to waiting without counting as a retry (used when pausing).
       requeue: (key) =>
         set((state) => ({
-          items: update(state.items, key, { status: 'queued', progress: null }),
+          items: update(state.items, key, { status: 'queued', progress: null, attempt: undefined }),
         })),
 
       retry: (key) =>
@@ -206,7 +219,9 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
             status: 'queued',
             progress: null,
             error: undefined,
+            attempt: undefined,
             finishedAt: undefined,
+            openedAt: undefined,
             savedByHand: undefined,
           }),
           paused: false,
@@ -217,12 +232,14 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
           items: update(state.items, key, { openedAt: Date.now() }),
         })),
 
-      setSavedByHand: (key, saved) =>
+      setSavedByHand: (key, saved) => {
+        const item = get().items.find((entry) => entry.key === key);
+        if (!item || !isOnSaveList(item)) return false;
         set((state) => ({
-          items: state.items.map((item) =>
-            item.key === key ? applySavedByHand(item, saved) : item,
-          ),
-        })),
+          items: update(state.items, key, applySavedByHand(item, saved)),
+        }));
+        return true;
+      },
 
       remove: (key) =>
         set((state) => ({
@@ -253,7 +270,23 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
     {
       name: QUEUE_STORAGE_KEY,
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      // Persistence must never prevent the in-memory queue from advancing.
+      storage: createJSONStorage(() => ({
+        getItem: (key) => {
+          try { return localStorage.getItem(key); } catch { return null; }
+        },
+        setItem: (key, value) => {
+          try {
+            localStorage.setItem(key, value);
+            queueStorageWritable = true;
+          } catch {
+            queueStorageWritable = false;
+          }
+        },
+        removeItem: (key) => {
+          try { localStorage.removeItem(key); } catch { /* optional persistence */ }
+        },
+      })),
       partialize: (state) => ({
         items: state.items,
         batchId: state.batchId,
@@ -264,12 +297,14 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
       // for the visitor to press Resume.
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<QueueState>;
-        const items = (saved.items ?? []).map((item) =>
+        if (!Array.isArray(saved.items)) return current;
+        const items = saved.items.map((item) =>
           item.status === 'downloading' || item.status === 'ready'
             ? {
                 ...item,
                 status: 'queued' as const,
                 progress: null,
+                attempt: undefined,
                 finishedAt: undefined,
               }
             : item,

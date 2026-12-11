@@ -5,12 +5,15 @@ import {
   type DownloadHandlerResult,
 } from '@/lib/downloadEpisodeFile.base';
 import { writeToFolder } from '@/lib/downloadQueue/folder';
+import { saveDownloadBlob } from '@/lib/automaticBlobDownload';
 
 const readBlobWithProgress = async (
   response: Response,
   onProgress?: DownloadEpisodeOptions['onProgress'],
 ): Promise<Blob> => {
-  if (!onProgress || !response.body) return response.blob();
+  if (!onProgress || !response.body || typeof response.body.getReader !== 'function') {
+    return response.blob();
+  }
 
   const declared = Number(response.headers.get('content-length'));
   const total = Number.isFinite(declared) && declared > 0 ? declared : null;
@@ -40,37 +43,27 @@ const webDownloadHandler = async (
   options: DownloadEpisodeOptions,
 ): Promise<DownloadHandlerResult> => {
   const { url, filename, signal, onProgress, onFileReady, folder } = options;
-  const anchor = document.createElement('a');
-
   try {
     const response = await fetch(url, { signal });
     if (!response.ok) throw new Error('Failed to fetch the file');
     if (folder) {
       await writeToFolder(folder, filename, response, signal, onProgress);
-      anchor.remove();
       return { success: true };
     }
     const blob = await readBlobWithProgress(response, onProgress);
+    if (signal?.aborted) return { success: false, aborted: true };
     if (!blob || blob.size === 0) throw new Error('Received empty blob.');
 
     if (onFileReady) {
       onFileReady(
         new File([blob], filename, { type: blob.type || 'audio/mpeg' }),
       );
-      anchor.remove();
       return { success: true };
     }
 
-    const blobUrl = window.URL.createObjectURL(blob);
-    anchor.href = blobUrl;
-    anchor.download = filename;
-    anchor.click();
-
-    window.URL.revokeObjectURL(blobUrl);
-    anchor.remove();
+    await saveDownloadBlob(blob, filename, signal);
     return { success: true };
   } catch (error) {
-    anchor.remove();
     if (signal?.aborted || (error as Error).name === 'AbortError') {
       return { success: false, aborted: true };
     }

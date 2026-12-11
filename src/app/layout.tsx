@@ -1,6 +1,7 @@
 import { DownloadsDock } from '@/components/downloads/downloadsDock';
 import { MiniPlayer } from '@/components/miniPlayer';
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import '@/globals.css';
 import { QueryClientProvider } from '@/providers/QueryClientProvider';
 import { ThemeProvider } from '@/providers/themeProvider';
@@ -86,7 +87,9 @@ export default async function RootLayout({
               <Header />
               <SyncUserWrapper>{children}</SyncUserWrapper>
             </QueryClientProvider>
-            <DownloadsDock />
+            <Suspense fallback={null}>
+              <DownloadsDock />
+            </Suspense>
             <MiniPlayer />
             <SiteFooter />
             {/* Room for the fixed mini-player so it never covers the footer. */}

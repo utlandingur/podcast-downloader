@@ -149,6 +149,21 @@ describe('download queue store', () => {
       expect(state.batchId).toBe(3);
     });
   });
+
+  test('rehydrating with blocked storage keeps the live queue', async () => {
+    useDownloadQueue.getState().enqueue([input('1')]);
+    const read = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    try {
+      await useDownloadQueue.persist.rehydrate();
+      expect(useDownloadQueue.getState().items).toEqual([
+        expect.objectContaining({ key: 'p1:1', status: 'queued' }),
+      ]);
+    } finally {
+      read.mockRestore();
+    }
+  });
 });
 
 describe('download queue runner', () => {
@@ -204,6 +219,34 @@ describe('download queue runner', () => {
     expect(mockMarkDownloaded).not.toHaveBeenCalled();
   });
 
+  test('keeps all manual saves from a 100-episode batch', async () => {
+    mockDownload.mockResolvedValue(DownloadState.downloadedInNewTab);
+    useDownloadQueue.getState().enqueue(Array.from({ length: 100 }, (_, i) => input(String(i))));
+    await waitFor(() => mockDownload.mock.calls.length === 100);
+    await waitFor(() => useDownloadQueue.getState().items.every((item) => item.status === 'needsOpen'));
+    const { items, setSavedByHand } = useDownloadQueue.getState();
+    expect(items).toHaveLength(100);
+    for (const item of items) expect(setSavedByHand(item.key, true)).toBe(true);
+    expect(useDownloadQueue.getState().items).toHaveLength(100);
+    expect(setSavedByHand(items[0].key, false)).toBe(true);
+  });
+
+  test('finishing a removed attempt does not finish its replacement', async () => {
+    let resolveOld!: (result: DownloadState) => void;
+    mockDownload
+      .mockImplementationOnce(() => new Promise<DownloadState>((resolve) => { resolveOld = resolve; }))
+      .mockResolvedValueOnce(DownloadState.Downloaded);
+    const queue = useDownloadQueue.getState();
+    queue.enqueue([input('1')]);
+    queue.remove('p1:1');
+    queue.enqueue([{ ...input('1'), title: 'Replacement' }]);
+    resolveOld(DownloadState.Downloaded);
+
+    await waitFor(() => useDownloadQueue.getState().items[0]?.status === 'done');
+    expect(mockDownload).toHaveBeenCalledTimes(2);
+    expect(mockMarkDownloaded.mock.calls).toEqual([['p1', '1', 'Replacement']]);
+  });
+
   test('pause aborts the current download and puts it back in line', async () => {
     mockDownload.mockImplementation(
       ({ signal }: { signal: AbortSignal }) =>
@@ -225,6 +268,20 @@ describe('download queue runner', () => {
     useDownloadQueue.getState().resume();
     await waitFor(() => useDownloadQueue.getState().items[0].status === 'done');
     abortActive();
+  });
+
+  test('an aborted transfer does not restart the queue after the worker stops', async () => {
+    mockDownload.mockImplementation(({ signal }: { signal: AbortSignal }) =>
+      new Promise((resolve) => {
+        signal.addEventListener('abort', () => resolve(DownloadState.ReadyToDownload));
+      }),
+    );
+    useDownloadQueue.getState().enqueue([input('1'), input('2')]);
+    stop();
+    stop = () => {};
+
+    await waitFor(() => useDownloadQueue.getState().items[0]?.status === 'queued');
+    expect(mockDownload).toHaveBeenCalledTimes(1);
   });
 
   test('iPhone: fetched files wait as "ready" until Save opens the share sheet', async () => {
@@ -276,6 +333,34 @@ describe('download queue runner', () => {
     useDownloadQueue.getState().remove('p1:2');
     expect(hasReadyFile('p1:2')).toBe(false);
     (shouldHoldForShare as jest.Mock).mockReturnValue(false);
+  });
+
+  test('blocked queue persistence does not interrupt a download', async () => {
+    const original = Storage.prototype.setItem;
+    const write = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (key === 'download-queue') throw new DOMException('Full', 'QuotaExceededError');
+      original.call(this, key, value);
+    });
+    try {
+      mockDownload.mockResolvedValue(DownloadState.Downloaded);
+      useDownloadQueue.getState().enqueue([input('1')]);
+      await waitFor(() => useDownloadQueue.getState().items[0]?.status === 'done');
+      expect(mockDownload).toHaveBeenCalledTimes(1);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  test('missing AbortController leaves a manual save action instead of a stalled queue', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'AbortController')!;
+    Object.defineProperty(globalThis, 'AbortController', { configurable: true, value: undefined });
+    try {
+      useDownloadQueue.getState().enqueue([input('1')]);
+      await waitFor(() => useDownloadQueue.getState().items[0]?.status === 'needsOpen');
+      expect(mockDownload).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(globalThis, 'AbortController', descriptor);
+    }
   });
 
   test('a chosen folder is passed to every download', async () => {

@@ -48,7 +48,7 @@ export const OpenAudioClient = () => {
     [searchParams],
   );
 
-  if (showList) return <SaveList />;
+  if (showList) return <SaveList inMemory={searchParams.get('queue') === 'live'} />;
 
   if (!audioUrl) {
     return (

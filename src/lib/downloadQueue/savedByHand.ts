@@ -11,6 +11,7 @@ import type { QueueItem } from './store';
  */
 export const QUEUE_STORAGE_KEY = 'download-queue';
 export const SAVE_LIST_PATH = '/open-audio?list=needs';
+export const LIVE_SAVE_LIST_PATH = `${SAVE_LIST_PATH}&queue=live`;
 /** Held by the tab that answers the save page (see claimSaveList). */
 export const SAVE_LIST_LOCK = 'podcasttomp3-save-list';
 const CHANNEL = 'download-queue';
@@ -78,7 +79,7 @@ const writeStoredItem = (key: string, saved: boolean) => {
     const items = parsed.state?.items;
     if (!parsed.state || !Array.isArray(items)) return false;
     // Removed from Downloads meanwhile: nothing to record.
-    if (!items.some((item) => item.key === key)) return false;
+    if (!items.some((item) => item.key === key && isOnSaveList(item))) return false;
     parsed.state.items = items.map((item) =>
       item.key === key ? applySavedByHand(item, saved) : item,
     );
@@ -89,13 +90,29 @@ const writeStoredItem = (key: string, saved: boolean) => {
   }
 };
 
-const openChannel = () =>
-  typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(CHANNEL);
+const openChannel = () => {
+  try {
+    return typeof BroadcastChannel === 'function' ? new BroadcastChannel(CHANNEL) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const getSaveListLocks = () => {
+  try {
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+    return typeof locks?.request === 'function' && typeof locks.query === 'function'
+      ? locks
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /** true / false when the browser can tell whether a tab runs the queue. */
 const hasQueueTab = async (): Promise<boolean | null> => {
   try {
-    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    const locks = getSaveListLocks();
     if (!locks) return null;
     const { held = [] } = await locks.query();
     return held.some((lock) => lock.name === SAVE_LIST_LOCK);
@@ -150,7 +167,7 @@ export const listenForSavedByHand = (
   apply: (key: string, saved: boolean) => boolean | null,
 ) => {
   const channel = openChannel();
-  if (!channel) return () => {};
+  if (!channel) return null;
   channel.onmessage = (event: MessageEvent<SavedMessage>) => {
     const message = event.data;
     if (message?.type !== 'saved') return;
