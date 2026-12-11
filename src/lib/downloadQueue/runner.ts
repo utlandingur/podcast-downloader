@@ -2,20 +2,28 @@
 import { DownloadState } from '@/components/downloadPodcastButton';
 import { downloadEpisodeFile } from '@/lib/downloadEpisodeFile';
 import { getOpenAudioUrl } from '@/lib/openAudio';
+import { canAbortDownloads } from '@/lib/browserAbortController';
 import { markEpisodeDownloaded } from './markDownloaded';
-import { useDownloadQueue, type QueueItem } from './store';
+import { canPersistQueue, useDownloadQueue, type QueueItem } from './store';
 import { dropReadyFile, holdReadyFile, shouldHoldForShare } from './readyFiles';
 import { useSaveFolder } from './folder';
 import {
   SAVE_LIST_LOCK,
   SAVE_LIST_PATH,
+  getSaveListLocks,
+  isOnSaveList,
   listenForSavedByHand,
+  readStoredItems,
 } from './savedByHand';
 
-type Active = { key: string; controller: AbortController | null };
+type Active = { key: string; controller: AbortController | null; id: number };
 
 let active: Active | null = null;
+let nextAttempt = 0;
 let started = false;
+let stopListeningForSaveList: (() => void) | null = null;
+let canQuerySaveListLocks = false;
+let saveListLockRequestFailed = false;
 
 /** Opens a file in a new tab if the browser still allows a popup right now. */
 export const openInNewTab = (item: Pick<QueueItem, 'key' | 'url' | 'title'>) => {
@@ -40,8 +48,8 @@ let claimPending = false;
  *   pressing Open all and blocked episodes are still waiting.
  */
 const claimSaveList = (steal: boolean) => {
-  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-  if (!locks || answeringSaveList || (claimPending && !steal)) return;
+  const locks = getSaveListLocks();
+  if (!locks || !stopListeningForSaveList || answeringSaveList || (claimPending && !steal)) return;
   const claim = ++saveListClaim;
   claimPending = true;
   locks
@@ -58,9 +66,10 @@ const claimSaveList = (steal: boolean) => {
         });
       },
     )
-    .catch(() => {
+    .catch((error) => {
       // Another tab took over (or the request was dropped).
       if (claim !== saveListClaim) return;
+      if (error?.name !== 'AbortError') saveListLockRequestFailed = true;
       claimPending = false;
       answeringSaveList = false;
       releaseSaveList = null;
@@ -77,6 +86,22 @@ const stopAnsweringSaveList = () => {
 
 const countToOpen = (items: QueueItem[]) =>
   items.filter((item) => item.status === 'needsOpen').length;
+
+export const canOpenSaveListInNewTab = () => {
+  if (
+    typeof window === 'undefined' ||
+    !canQuerySaveListLocks ||
+    saveListLockRequestFailed ||
+    !stopListeningForSaveList ||
+    !canPersistQueue()
+  ) return false;
+
+  const stored = new Map(readStoredItems().filter(isOnSaveList).map((item) => [item.key, item]));
+  return useDownloadQueue.getState().items.every((item) =>
+    item.status !== 'needsOpen' ||
+    (stored.get(item.key)?.status === 'needsOpen' && stored.get(item.key)?.url === item.url),
+  );
+};
 
 /** Opens one page listing every episode still to save by hand. */
 export const openSaveListInNewTab = () => {
@@ -105,11 +130,16 @@ const isOnlyItemInBatch = (item: QueueItem) =>
           (other.finishedAt ?? 0) >= item.addedAt),
     );
 
+const stillDownloading = (items: QueueItem[], attempt: Active) =>
+  items.some((item) =>
+    item.key === attempt.key && item.status === 'downloading' && item.attempt === attempt.id,
+  );
+
 const runItem = async (item: QueueItem) => {
   const queue = useDownloadQueue.getState();
   // Without cancellation support, keep the existing manual-save path usable.
-  if (typeof AbortController === 'undefined') {
-    active = { key: item.key, controller: null };
+  if (!canAbortDownloads()) {
+    active = { key: item.key, controller: null, id: ++nextAttempt };
     try {
       queue.finish(item.key, 'needsOpen');
     } finally {
@@ -118,8 +148,9 @@ const runItem = async (item: QueueItem) => {
     return;
   }
   const controller = new AbortController();
-  active = { key: item.key, controller };
-  queue.start(item.key);
+  const attempt = { key: item.key, controller, id: ++nextAttempt };
+  active = attempt;
+  queue.start(item.key, attempt.id);
 
   let heldFile: File | null = null;
   let result: DownloadState;
@@ -136,28 +167,24 @@ const runItem = async (item: QueueItem) => {
           }
         : undefined,
       onProgress: (received, total) => {
-        if (active?.key !== item.key) return;
-        useDownloadQueue
-          .getState()
-          .setProgress(item.key, total ? Math.min(received / total, 1) : null);
+        const state = useDownloadQueue.getState();
+        if (active === attempt && stillDownloading(state.items, attempt)) {
+          state.setProgress(item.key, total ? Math.min(received / total, 1) : null);
+        }
       },
     });
   } catch (error) {
+    const state = useDownloadQueue.getState();
     active = null;
-    useDownloadQueue
-      .getState()
-      .finish(
-        item.key,
-        'failed',
-        error instanceof Error ? error.message : 'Download failed',
-      );
+    if (stillDownloading(state.items, attempt)) {
+      state.finish(item.key, 'failed', error instanceof Error ? error.message : 'Download failed');
+    }
     return;
   }
   active = null;
 
   const state = useDownloadQueue.getState();
-  const stillListed = state.items.some((i) => i.key === item.key);
-  if (!stillListed) return; // removed while downloading
+  if (!stillDownloading(state.items, attempt)) return;
 
   switch (result) {
     case DownloadState.Downloaded:
@@ -184,7 +211,7 @@ const runItem = async (item: QueueItem) => {
 };
 
 const pump = async () => {
-  if (active) return;
+  if (!started || active) return;
   const { items, paused } = useDownloadQueue.getState();
   if (paused) return;
   const next = items.find((item) => item.status === 'queued');
@@ -213,7 +240,7 @@ export const startDownloadQueue = () => {
       abortActive();
       return;
     }
-    if (active && !state.items.some((item) => item.key === active?.key)) {
+    if (active?.controller && !stillDownloading(state.items, active)) {
       abortActive(); // removed while downloading
     }
     // Free the memory of fetched files that were removed before saving.
@@ -227,25 +254,35 @@ export const startDownloadQueue = () => {
     }
     void pump();
   });
-  void pump();
-
   // Done / Undo pressed on the save page, in another tab. Only the tab that
   // holds the save-list lock answers; the others keep out of it.
-  const stopListening = listenForSavedByHand((key, saved) => {
+  stopListeningForSaveList = listenForSavedByHand((key, saved) => {
     if (!answeringSaveList) return null;
     const item = useDownloadQueue.getState().items.find((i) => i.key === key);
-    if (!item) return false;
-    useDownloadQueue.getState().setSavedByHand(key, saved);
+    if (!item || !useDownloadQueue.getState().setSavedByHand(key, saved)) return false;
     if (saved) void markEpisodeDownloaded(item.podcastId, item.episodeId, item.title);
     return true;
   });
+  const listener = stopListeningForSaveList;
+  const locks = getSaveListLocks();
+  if (listener && locks) {
+    void Promise.resolve()
+      .then(() => locks.query())
+      .then(() => {
+        if (stopListeningForSaveList === listener) canQuerySaveListLocks = true;
+      }, () => { /* keep the save list in this tab when lock access is denied */ });
+  }
+  void pump();
 
   // Back after a reload with blocked episodes still listed: answer again.
   if (countToOpen(useDownloadQueue.getState().items) > 0) claimSaveList(false);
 
   return () => {
     stopAnsweringSaveList();
-    stopListening();
+    stopListeningForSaveList?.();
+    stopListeningForSaveList = null;
+    canQuerySaveListLocks = false;
+    saveListLockRequestFailed = false;
     unsubscribe();
     abortActive();
     started = false;

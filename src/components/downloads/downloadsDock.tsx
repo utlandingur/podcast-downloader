@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
   ArrowDown,
@@ -22,10 +22,12 @@ import {
   type QueueSummary,
 } from '@/lib/downloadQueue/store';
 import {
+  canOpenSaveListInNewTab,
   openInNewTab,
   openSaveListInNewTab,
   startDownloadQueue,
 } from '@/lib/downloadQueue/runner';
+import { LIVE_SAVE_LIST_PATH } from '@/lib/downloadQueue/savedByHand';
 import { isIOS, saveReadyFile } from '@/lib/downloadQueue/readyFiles';
 import {
   chooseSaveFolder,
@@ -372,6 +374,7 @@ const QueueContents = ({
   closeLabel = 'Minimise Downloads',
   headingClassName,
 }: ContentsProps) => {
+  const router = useRouter();
   const items = useDownloadQueue((state) => state.items);
   const paused = useDownloadQueue((state) => state.paused);
   const batchId = useDownloadQueue((state) => state.batchId);
@@ -404,6 +407,7 @@ const QueueContents = ({
       item.status === 'ready',
   );
   const toOpen = needsYou.filter((item) => item.status === 'needsOpen').length;
+  const opensNewTab = toOpen >= 2 && canOpenSaveListInNewTab();
   const downloading = items.filter((item) => item.status === 'downloading');
   const waiting = items.filter((item) => item.status === 'queued');
   const done = items.filter((item) => item.status === 'done');
@@ -525,8 +529,11 @@ const QueueContents = ({
             toOpen >= 2
               ? {
                   label: `Open all (${toOpen})`,
-                  ariaLabel: `Open all (${toOpen}) on one page, opens in a new tab`,
-                  onClick: openSaveListInNewTab,
+                  ariaLabel: `Open all (${toOpen}) on one page${opensNewTab ? ', opens in a new tab' : ''}`,
+                  onClick: () => {
+                    if (opensNewTab && canOpenSaveListInNewTab()) openSaveListInNewTab();
+                    else router.push(LIVE_SAVE_LIST_PATH);
+                  },
                   primary: true,
                   icon: <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />,
                 }
@@ -611,11 +618,10 @@ export const QueuePanel = ({ className }: { className?: string }) => {
 
 export const DownloadsDock = () => {
   const [mounted, setMounted] = useState(false);
-  // The save page is its own tab beside the one downloading: it shows no
-  // dock and runs no second worker. Its copy of the queue is frozen at page
-  // load, so nothing on that page may write to the store (the page goes
-  // through savedByHand instead).
+  // A save list in another tab must never start a second worker.
+  const searchParams = useSearchParams();
   const onSavePage = (usePathname() ?? '').startsWith('/open-audio');
+  const standaloneSavePage = onSavePage && searchParams?.get('queue') !== 'live';
   const items = useDownloadQueue((state) => state.items);
   const paused = useDownloadQueue((state) => state.paused);
   const expanded = useDownloadQueue((state) => state.expanded);
@@ -660,7 +666,7 @@ export const DownloadsDock = () => {
   const leftSavePage = useRef(false);
   useEffect(() => {
     setMounted(true);
-    if (onSavePage) {
+    if (standaloneSavePage) {
       leftSavePage.current = true;
       return;
     }
@@ -676,7 +682,7 @@ export const DownloadsDock = () => {
       cancelled = true;
       stop();
     };
-  }, [onSavePage]);
+  }, [standaloneSavePage]);
 
   const summary = summariseQueue(items);
 

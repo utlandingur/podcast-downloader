@@ -1,10 +1,11 @@
 'use client';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatFileSize } from '@/lib/episodeMeta';
-import type { QueueItem } from '@/lib/downloadQueue/store';
+import { useDownloadQueue, type QueueItem } from '@/lib/downloadQueue/store';
 import {
   QUEUE_STORAGE_KEY,
   isOnSaveList,
@@ -166,10 +167,18 @@ const CopyLinks = ({ urls }: { urls: string[] }) => {
  * let us fetch, on one page. Reads the stored queue and follows changes from
  * the tab that is downloading.
  */
-export const SaveList = () => {
+export const SaveList = ({ inMemory = false }: { inMemory?: boolean }) => {
+  const router = useRouter();
   const kind = useBrowserKind();
   const headingId = useId();
-  const [items, setItems] = useState<QueueItem[] | null>(null);
+  const [storedItems, setStoredItems] = useState<QueueItem[] | null>(null);
+  const queueItems = useDownloadQueue((state) => inMemory ? state.items : null);
+  const items = useMemo(() => queueItems?.filter(isOnSaveList) ?? storedItems, [queueItems, storedItems]);
+  const back = inMemory ? (
+    <button type="button" className={pill.secondary} onClick={() => router.back()}>
+      Back to Downloads
+    </button>
+  ) : <BackHome />;
   // Done/Undo pressed but not yet in storage (the latest press wins).
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [failed, setFailed] = useState(false);
@@ -183,14 +192,15 @@ export const SaveList = () => {
   const focusedKey = useRef<string | null>(null);
 
   useEffect(() => {
-    const load = () => setItems(readStoredItems().filter(isOnSaveList));
+    if (inMemory) return;
+    const load = () => setStoredItems(readStoredItems().filter(isOnSaveList));
     load();
     const onStorage = (event: StorageEvent) => {
       if (event.key === null || event.key === QUEUE_STORAGE_KEY) load();
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, []);
+  }, [inMemory]);
 
   // Once storage agrees with a press (or the item is gone), stop overriding.
   useEffect(() => {
@@ -282,7 +292,7 @@ export const SaveList = () => {
           This list comes from Downloads in this browser. When a publisher
           blocks an episode, open Downloads and press Open all to see it here.
         </p>
-        <BackHome />
+        {back}
       </main>
     );
   }
@@ -311,7 +321,7 @@ export const SaveList = () => {
     if (result === 'stored' && saved) {
       void markEpisodeDownloaded(item.podcastId, item.episodeId, item.title);
     }
-    setItems(readStoredItems().filter(isOnSaveList));
+    setStoredItems(readStoredItems().filter(isOnSaveList));
   };
 
   recordRef.current = record;
@@ -319,6 +329,14 @@ export const SaveList = () => {
   const toggle = (item: QueueItem) => {
     const saved = !isSaved(item);
     setFailed(false);
+    if (inMemory) {
+      if (!useDownloadQueue.getState().setSavedByHand(item.key, saved)) {
+        setFailed(true);
+      } else if (saved) {
+        void markEpisodeDownloaded(item.podcastId, item.episodeId, item.title);
+      }
+      return;
+    }
     pendingRef.current = { ...pendingRef.current, [item.key]: saved };
     setPending((current) => ({ ...current, [item.key]: saved }));
     void record(item, saved);
@@ -364,7 +382,9 @@ export const SaveList = () => {
       </h1>
       <p className="m-0 max-w-[640px] text-[15px] leading-normal text-ink-muted">
         {allSaved
-          ? 'Every episode on this list is marked saved. You can close this tab.'
+          ? inMemory
+            ? 'Every episode on this list is marked saved.'
+            : 'Every episode on this list is marked saved. You can close this tab.'
           : "These hosts don't let other websites fetch their files, so save each one with your browser's link menu, then press Done."}
       </p>
       {!allSaved && (
@@ -407,7 +427,7 @@ export const SaveList = () => {
         </Link>{' '}
         saves episodes like these directly, without these steps.
       </p>
-      <BackHome />
+      {back}
     </main>
   );
 };

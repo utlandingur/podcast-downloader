@@ -111,6 +111,11 @@ describe('saved by hand', () => {
       configurable: true,
       value: { request, query: async () => ({ held: [] }) },
     });
+    const broadcast = Object.getOwnPropertyDescriptor(globalThis, 'BroadcastChannel');
+    Object.defineProperty(globalThis, 'BroadcastChannel', {
+      configurable: true,
+      value: class { close() {} },
+    });
     const open = jest.spyOn(window, 'open').mockReturnValue(null);
     try {
       const stop = startDownloadQueue();
@@ -125,6 +130,8 @@ describe('saved by hand', () => {
       expect(grant!({ name: 'podcasttomp3-save-list' })).toBeUndefined();
     } finally {
       open.mockRestore();
+      if (broadcast) Object.defineProperty(globalThis, 'BroadcastChannel', broadcast);
+      else Reflect.deleteProperty(globalThis, 'BroadcastChannel');
       Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
     }
   });

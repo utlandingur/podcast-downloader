@@ -70,7 +70,7 @@ const counter = (
 
 /**
  * Streams a response body into a new file in the folder, never holding the
- * whole episode in memory. A partial file is removed if anything fails.
+ * whole episode in memory. The filesystem commits the write when it closes.
  */
 export const writeToFolder = async (
   folder: FileSystemDirectoryHandle,
@@ -91,7 +91,8 @@ export const writeToFolder = async (
       .pipeTo(writable, { signal });
   } catch (error) {
     await writable.abort().catch(() => {});
-    await folder.removeEntry(filename).catch(() => {});
+    // Aborting discards the staged write. Deleting this path could remove an
+    // existing episode, or a file another tab has just finished writing.
     throw error;
   }
 };

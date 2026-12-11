@@ -82,7 +82,7 @@ export const SelectionBar = ({ items, max, needsTerms, onClear, onDownload }: Pr
       observer.disconnect();
       root.style.setProperty('--selection-bar-height', '0px');
     };
-  }, [count > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [count, askTerms, size, max]);
 
   if (count === 0) return null;
 

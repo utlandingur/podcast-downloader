@@ -42,7 +42,7 @@ describe('writeToFolder', () => {
     expect(progress).toHaveBeenLastCalledWith(4, 4);
   });
 
-  test('removes the partial file when the stream fails', async () => {
+  test('does not remove the destination when the stream fails', async () => {
     const { folder, removed } = fakeFolder();
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -53,6 +53,6 @@ describe('writeToFolder', () => {
     await expect(
       writeToFolder(folder, 'ep.mp3', new Response(body)),
     ).rejects.toThrow('network');
-    expect(removed).toEqual(['ep.mp3']);
+    expect(removed).toEqual([]);
   });
 });
