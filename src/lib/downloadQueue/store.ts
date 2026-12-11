@@ -253,7 +253,18 @@ export const useDownloadQueue = create<QueueState & QueueActions>()(
     {
       name: QUEUE_STORAGE_KEY,
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      // Persistence must never prevent the in-memory queue from advancing.
+      storage: createJSONStorage(() => ({
+        getItem: (key) => {
+          try { return localStorage.getItem(key); } catch { return null; }
+        },
+        setItem: (key, value) => {
+          try { localStorage.setItem(key, value); } catch { /* optional persistence */ }
+        },
+        removeItem: (key) => {
+          try { localStorage.removeItem(key); } catch { /* optional persistence */ }
+        },
+      })),
       partialize: (state) => ({
         items: state.items,
         batchId: state.batchId,
