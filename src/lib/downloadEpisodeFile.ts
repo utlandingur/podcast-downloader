@@ -10,7 +10,9 @@ const readBlobWithProgress = async (
   response: Response,
   onProgress?: DownloadEpisodeOptions['onProgress'],
 ): Promise<Blob> => {
-  if (!onProgress || !response.body) return response.blob();
+  if (!onProgress || !response.body || typeof response.body.getReader !== 'function') {
+    return response.blob();
+  }
 
   const declared = Number(response.headers.get('content-length'));
   const total = Number.isFinite(declared) && declared > 0 ? declared : null;
@@ -64,10 +66,15 @@ const webDownloadHandler = async (
     const blobUrl = window.URL.createObjectURL(blob);
     anchor.href = blobUrl;
     anchor.download = filename;
-    anchor.click();
-
-    window.URL.revokeObjectURL(blobUrl);
-    anchor.remove();
+    anchor.style.display = 'none';
+    try {
+      document.body.appendChild(anchor);
+      anchor.click();
+    } finally {
+      anchor.remove();
+      // WebKit may resolve the Blob URL asynchronously after the click.
+      window.setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60_000);
+    }
     return { success: true };
   } catch (error) {
     anchor.remove();
