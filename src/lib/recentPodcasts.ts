@@ -12,8 +12,17 @@ const isRecentPodcast = (value: unknown): value is RecentPodcast =>
   typeof (value as RecentPodcast).id === 'string' &&
   typeof (value as RecentPodcast).title === 'string';
 
+// Accessing the localStorage property itself can throw (e.g. blocked storage).
+const getStorage = (storage?: Storage): Storage | undefined => {
+  try {
+    return storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
+  } catch {
+    return undefined;
+  }
+};
+
 export const readRecentPodcasts = (storage?: Storage): RecentPodcast[] => {
-  const store = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
+  const store = getStorage(storage);
   if (!store) return [];
   try {
     const parsed: unknown = JSON.parse(store.getItem(RECENT_PODCASTS_KEY) ?? '[]');
@@ -28,7 +37,7 @@ export const rememberRecentPodcast = (
   podcast: RecentPodcast,
   storage?: Storage,
 ): RecentPodcast[] => {
-  const store = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
+  const store = getStorage(storage);
   if (!store) return [];
   const next = [
     podcast,
@@ -43,6 +52,10 @@ export const rememberRecentPodcast = (
 };
 
 export const clearRecentPodcasts = (storage?: Storage) => {
-  const store = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
-  store?.removeItem(RECENT_PODCASTS_KEY);
+  const store = getStorage(storage);
+  try {
+    store?.removeItem(RECENT_PODCASTS_KEY);
+  } catch {
+    // Recently opened is optional when storage is blocked.
+  }
 };
