@@ -213,7 +213,9 @@ const runItem = async (item: QueueItem) => {
 const pump = async () => {
   if (!started || active) return;
   const { items, paused } = useDownloadQueue.getState();
-  if (paused) return;
+  // iOS needs a tap to save a fetched file. Keep one ready instead of buffering
+  // a full batch of episodes while the visitor works through the share sheet.
+  if (paused || items.some((item) => item.status === 'ready')) return;
   const next = items.find((item) => item.status === 'queued');
   if (!next) return;
   await runItem(next);

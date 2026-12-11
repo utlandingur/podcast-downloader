@@ -72,6 +72,21 @@ test('episodes load and offer a manual save without a native AbortController', a
   await expect(button).toHaveText(/Open in new tab/i);
 });
 
+test('an existing session loads when BroadcastChannel is unavailable', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'BroadcastChannel', { configurable: true, value: undefined });
+  });
+  await page.route('**/api/auth/session', (route) => route.fulfill({
+    json: {
+      user: { name: 'Test listener', email: 'listener@example.com' },
+      expires: new Date(Date.now() + 60_000).toISOString(),
+    },
+  }));
+  await page.route('**/api/user', (route) => route.fulfill({ json: {} }));
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Your library (signed in)' })).toBeVisible();
+});
+
 for (const unavailable of ['storage', 'storage writes', 'tab coordination', 'BroadcastChannel construction', 'Web Locks permission'] as const) {
   test(`manual saves stay in Downloads without ${unavailable}`, async ({ page }) => {
     await page.addInitScript((missing) => {
