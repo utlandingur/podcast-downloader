@@ -12,7 +12,7 @@ import {
   listenForSavedByHand,
 } from './savedByHand';
 
-type Active = { key: string; controller: AbortController };
+type Active = { key: string; controller: AbortController | null };
 
 let active: Active | null = null;
 let started = false;
@@ -107,6 +107,16 @@ const isOnlyItemInBatch = (item: QueueItem) =>
 
 const runItem = async (item: QueueItem) => {
   const queue = useDownloadQueue.getState();
+  // Without cancellation support, keep the existing manual-save path usable.
+  if (typeof AbortController === 'undefined') {
+    active = { key: item.key, controller: null };
+    try {
+      queue.finish(item.key, 'needsOpen');
+    } finally {
+      active = null;
+    }
+    return;
+  }
   const controller = new AbortController();
   active = { key: item.key, controller };
   queue.start(item.key);
@@ -185,7 +195,7 @@ const pump = async () => {
 
 /** Aborts the download in flight if it's for this key (or any key). */
 export const abortActive = (key?: string) => {
-  if (active && (!key || active.key === key)) active.controller.abort();
+  if (active && (!key || active.key === key)) active.controller?.abort();
 };
 
 /**
