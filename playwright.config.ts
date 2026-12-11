@@ -27,5 +27,10 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
+    {
+      name: 'webkit-compatibility',
+      use: { ...devices['Desktop Safari'] },
+      testMatch: '**/browser-compatibility.spec.ts',
+    },
   ],
 });
