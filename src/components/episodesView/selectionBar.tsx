@@ -62,12 +62,21 @@ export const SelectionBar = ({ items, max, needsTerms, onClear, onDownload }: Pr
       root.style.setProperty('--selection-bar-height', '0px');
       return;
     }
-    const observer = new ResizeObserver(() => {
+    const update = () => {
       root.style.setProperty(
         '--selection-bar-height',
         `${bar.getBoundingClientRect().height + 12}px`,
       );
-    });
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', update);
+      return () => {
+        window.removeEventListener('resize', update);
+        root.style.setProperty('--selection-bar-height', '0px');
+      };
+    }
+    const observer = new ResizeObserver(update);
     observer.observe(bar);
     return () => {
       observer.disconnect();
