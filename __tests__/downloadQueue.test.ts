@@ -278,6 +278,34 @@ describe('download queue runner', () => {
     (shouldHoldForShare as jest.Mock).mockReturnValue(false);
   });
 
+  test('blocked queue persistence does not interrupt a download', async () => {
+    const original = Storage.prototype.setItem;
+    const write = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (key === 'download-queue') throw new DOMException('Full', 'QuotaExceededError');
+      original.call(this, key, value);
+    });
+    try {
+      mockDownload.mockResolvedValue(DownloadState.Downloaded);
+      useDownloadQueue.getState().enqueue([input('1')]);
+      await waitFor(() => useDownloadQueue.getState().items[0]?.status === 'done');
+      expect(mockDownload).toHaveBeenCalledTimes(1);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  test('missing AbortController leaves a manual save action instead of a stalled queue', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'AbortController')!;
+    Object.defineProperty(globalThis, 'AbortController', { configurable: true, value: undefined });
+    try {
+      useDownloadQueue.getState().enqueue([input('1')]);
+      await waitFor(() => useDownloadQueue.getState().items[0]?.status === 'needsOpen');
+      expect(mockDownload).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(globalThis, 'AbortController', descriptor);
+    }
+  });
+
   test('a chosen folder is passed to every download', async () => {
     const folder = { name: 'Pods' } as FileSystemDirectoryHandle;
     useSaveFolder.getState().setFolder(folder);
