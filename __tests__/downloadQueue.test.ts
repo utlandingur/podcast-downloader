@@ -335,6 +335,52 @@ describe('download queue runner', () => {
     (shouldHoldForShare as jest.Mock).mockReturnValue(false);
   });
 
+  test('iPhone keeps one file ready and fetches the next after Save', async () => {
+    (shouldHoldForShare as jest.Mock).mockReturnValue(true);
+    mockDownload.mockImplementation(async ({ onFileReady }) => {
+      onFileReady(new File(['x'], 'episode.mp3'));
+      return DownloadState.Downloaded;
+    });
+    Object.assign(navigator, { share: jest.fn().mockResolvedValue(undefined), canShare: () => true });
+    const queue = useDownloadQueue.getState;
+    queue().enqueue([input('1'), input('2')]);
+    try {
+      await waitFor(() => queue().items[0]?.status === 'ready');
+      expect(queue().items[1].status).toBe('queued');
+      expect(mockDownload).toHaveBeenCalledTimes(1);
+      await saveReadyFile(queue().items[0]);
+      await waitFor(() => queue().items[1]?.status === 'ready');
+      expect(queue().items[0].status).toBe('done');
+      expect(mockDownload).toHaveBeenCalledTimes(2);
+    } finally {
+      queue().clearAll();
+      (shouldHoldForShare as jest.Mock).mockReturnValue(false);
+    }
+  });
+
+  test('iPhone offers the publisher link if saving a Blob is unavailable', async () => {
+    (shouldHoldForShare as jest.Mock).mockReturnValue(true);
+    mockDownload.mockImplementation(async ({ onFileReady }) => {
+      onFileReady(new File(['x'], 'episode.mp3'));
+      return DownloadState.Downloaded;
+    });
+    const download = Object.getOwnPropertyDescriptor(HTMLAnchorElement.prototype, 'download')!;
+    Reflect.deleteProperty(HTMLAnchorElement.prototype, 'download');
+    Object.assign(navigator, { canShare: () => false });
+    const queue = useDownloadQueue.getState;
+    try {
+      queue().enqueue([input('1')]);
+      await waitFor(() => queue().items[0]?.status === 'ready');
+      await saveReadyFile(queue().items[0]);
+      expect(queue().items[0].status).toBe('needsOpen');
+      expect(mockMarkDownloaded).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(HTMLAnchorElement.prototype, 'download', download);
+      queue().clearAll();
+      (shouldHoldForShare as jest.Mock).mockReturnValue(false);
+    }
+  });
+
   test('blocked queue persistence does not interrupt a download', async () => {
     const original = Storage.prototype.setItem;
     const write = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {

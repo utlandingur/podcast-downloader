@@ -1,4 +1,5 @@
 'use client';
+import { trySaveDownloadBlob } from '@/lib/automaticBlobDownload';
 import { markEpisodeDownloaded } from './markDownloaded';
 import { useDownloadQueue, type QueueItem } from './store';
 
@@ -7,6 +8,7 @@ import { useDownloadQueue, type QueueItem } from './store';
  * the runner keeps the file here (memory only) and the item shows "Save".
  */
 const readyFiles = new Map<string, File>();
+const savingFiles = new Set<File>();
 
 export const isIOS = () => {
   if (typeof navigator === 'undefined') return false;
@@ -32,16 +34,6 @@ export const dropReadyFile = (key: string) => {
 
 export const hasReadyFile = (key: string) => readyFiles.has(key);
 
-const saveWithAnchor = (file: File) => {
-  const url = URL.createObjectURL(file);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = file.name;
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-};
-
 /** Call from a click: opens the share sheet (Save to Files) for this item. */
 export const saveReadyFile = async (
   item: Pick<QueueItem, 'key' | 'podcastId' | 'episodeId' | 'title'>,
@@ -53,18 +45,33 @@ export const saveReadyFile = async (
     queue.retry(item.key);
     return;
   }
+  if (savingFiles.has(file)) return;
+  savingFiles.add(file);
   try {
+    let shared = false;
     if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: item.title });
-    } else {
-      saveWithAnchor(file);
+      try {
+        await navigator.share({ files: [file], title: item.title });
+        shared = true;
+      } catch (error) {
+        // Dismissing the share sheet keeps the file ready for another tap.
+        if ((error as Error).name === 'AbortError') return;
+      }
     }
-  } catch (error) {
-    // Closing the share sheet is not a failure: keep the file for another go.
-    if ((error as Error).name === 'AbortError') return;
-    saveWithAnchor(file);
+    if (readyFiles.get(item.key) !== file) return;
+    let saved = shared;
+    if (!shared) {
+      try {
+        if (!trySaveDownloadBlob(file, file.name)) return;
+        saved = true;
+      } catch {
+        // Offer the original file link when the browser cannot save a Blob.
+      }
+    }
+    readyFiles.delete(item.key);
+    queue.finish(item.key, saved ? 'done' : 'needsOpen');
+    if (saved) void markEpisodeDownloaded(item.podcastId, item.episodeId, item.title);
+  } finally {
+    savingFiles.delete(file);
   }
-  readyFiles.delete(item.key);
-  queue.finish(item.key, 'done');
-  void markEpisodeDownloaded(item.podcastId, item.episodeId, item.title);
 };

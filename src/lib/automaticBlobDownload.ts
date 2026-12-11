@@ -22,17 +22,17 @@ const waitForRelease = (signal?: AbortSignal) => {
   });
 };
 
-export const saveDownloadBlob = async (blob: Blob, filename: string, signal?: AbortSignal) => {
+const hasRoom = (size: number) =>
+  releases.size === 0 || retainedBytes + size <= RETAINED_BYTE_LIMIT;
+
+// Keep the click synchronous for callers with an active user gesture.
+export const trySaveDownloadBlob = (blob: Blob, filename: string) => {
   const anchor = document.createElement('a');
   if (!('download' in anchor)) throw new Error('This browser needs to save the file by hand');
 
   const size = blob.size;
   // One file can exceed the budget on its own. Give it the entire budget.
-  while (releases.size && retainedBytes + size > RETAINED_BYTE_LIMIT) {
-    if (signal?.aborted) throw aborted();
-    await waitForRelease(signal);
-  }
-  if (signal?.aborted) throw aborted();
+  if (!hasRoom(size)) return false;
 
   const url = URL.createObjectURL(blob);
   let complete!: () => void;
@@ -58,4 +58,14 @@ export const saveDownloadBlob = async (blob: Blob, filename: string, signal?: Ab
       }
     }, URL_GRACE_MS);
   }
+  return true;
+};
+
+export const saveDownloadBlob = async (blob: Blob, filename: string, signal?: AbortSignal) => {
+  while (!hasRoom(blob.size)) {
+    if (signal?.aborted) throw aborted();
+    await waitForRelease(signal);
+  }
+  if (signal?.aborted) throw aborted();
+  trySaveDownloadBlob(blob, filename);
 };

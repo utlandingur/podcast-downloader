@@ -93,6 +93,7 @@ export const describeQueue = (summary: QueueSummary, paused: boolean) => {
     summary.done + summary.ready + summary.queued + summary.downloading;
   if (summary.active) {
     if (paused) return `Paused · ${summary.queued} waiting`;
+    if (summary.ready && !summary.downloading) return `${summary.ready} ready to save · ${summary.queued} waiting`;
     const position = `Downloading ${Math.min(summary.done + summary.ready + 1, countable)} of ${countable}`;
     // Hide "0%" while the first file's size is still unknown.
     return summary.percent > 0 ? `${position} · ${summary.percent}%` : position;
@@ -711,10 +712,13 @@ export const DownloadsDock = () => {
   // Pill: short title, with progress and anything needing a look underneath.
   const countable =
     summary.done + summary.ready + summary.queued + summary.downloading;
+  const waitingToSave = summary.ready > 0 && !summary.downloading && summary.queued > 0;
   const pillTitle = summary.active
     ? paused
       ? 'Paused'
-      : `Downloading ${Math.min(summary.done + summary.ready + 1, countable)} of ${countable}`
+      : waitingToSave
+        ? 'Save to continue'
+        : `Downloading ${Math.min(summary.done + summary.ready + 1, countable)} of ${countable}`
     : summary.done > 0
       ? needsAttention
         ? `${summary.done} saved`
@@ -727,7 +731,7 @@ export const DownloadsDock = () => {
   const pillSub =
     [
       summary.active &&
-        (paused
+        (paused || waitingToSave
           ? `${summary.queued} waiting`
           : summary.percent > 0 && `${summary.percent}%`),
       !summary.active && summary.done > 0 && summary.ready > 0 &&
